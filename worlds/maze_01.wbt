@@ -1,0 +1,133 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/RectangleArena.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/solids/protos/SolidBox.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/robotis/turtlebot/protos/TurtleBot3Burger.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/Parquetry.proto"
+
+WorldInfo {
+}
+Viewpoint {
+  orientation 0.09211191280728605 -0.9092734558857133 -0.40587827971035223 5.793966776444462
+  position -8.598476757537995 -1.8785722499465616 4.56004317833684
+}
+TexturedBackground {
+}
+TexturedBackgroundLight {
+}
+RectangleArena {
+  floorSize 8 8
+  floorAppearance Parquetry {
+    type "light strip"
+  }
+  wallHeight 0.4
+}
+SolidBox {
+  translation 3 -3.08 0.025
+  name "goal"
+  size 1 1 0.05
+  appearance PBRAppearance {
+    baseColor 0 1 0.0988022
+    baseColorMap ImageTexture {
+      url [
+        "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/default/worlds/textures/tagged_wall.jpg"
+      ]
+    }
+    roughness 0.5
+    metalness 0
+  }
+}
+SolidBox {
+  translation -2.53 -0.47 0.15
+  name "box(1)"
+  size 0.15 7 0.3
+}
+SolidBox {
+  translation 1.72 0.59 0.15
+  rotation 0 0 1 -1.5707953071795862
+  name "box(2)"
+  size 0.15 4.5 0.3
+}
+SolidBox {
+  translation -0.29 -0.93 0.15
+  rotation 0 0 1 -1.5707953071795862
+  name "box(3)"
+  size 0.15 4.5 0.3
+}
+SolidBox {
+  translation 1.75 -2.19 0.15
+  rotation 0 0 1 -1.5707953071795862
+  name "box(5)"
+  size 0.15 4.5 0.3
+}
+SolidBox {
+  translation -0.29 1.86 0.15
+  rotation 0 0 1 -1.5707953071795862
+  name "box(4)"
+  size 0.15 4.5 0.3
+}
+Pose {
+  translation 0.2 0.25 0.002
+}
+TurtleBot3Burger {
+  hidden position_0_0 18883.704449184606
+  hidden position_0_1 22569.938936102277
+  hidden position_0_2 -14102.797493782058
+  hidden position2_0_2 1.4670952524826435
+  hidden position3_0_2 -16777.003565738865
+  hidden linearVelocity_0 0.00899723581754968 0.008427727873775433 -2.668567377741928e-05
+  hidden angularVelocity_0 -0.0011531868052620333 -0.0010855573747413142 -0.3710302012832068
+  hidden rotation_8 0 -1 0 5.121380197201694
+  hidden linearVelocity_8 -0.020297883271302303 0.021742646266213604 2.8727783973122183e-05
+  hidden angularVelocity_8 -0.7319366137088603 -0.683707927449033 -0.3710773128832123
+  hidden rotation_9 -0.9144115088234747 8.384893711728493e-07 -0.404785860092066 3.1415883126635946
+  hidden linearVelocity_9 0.020224918370742258 -0.02165714894986705 2.2124302314767624e-05
+  hidden angularVelocity_9 0.7294975295327517 0.6816776698643413 -0.37185998897895195
+  hidden rotation_10 -0.682567884716219 -0.4037901722992365 -0.6091424952411213 3.8618342614635193
+  hidden linearVelocity_10 0.021932272685739978 0.020491426465931568 -0.00010093858218419163
+  hidden angularVelocity_10 -5.122856618675087 5.483068169367749 2.2358008329922675e-14
+  translation -0.7492614854215921 1.5943377772544303 -0.0002511982564779025
+  rotation -0.0022261160236793616 -0.005042566055149812 -0.9999848083521212 0.8271004913644585
+  controller "navigation_controller"
+}
+SolidBox {
+  translation 0.3 0 0.125
+  size 0.15 0.25 0.25
+}
+SolidBox {
+  translation 2.12 2.81 0.125
+  name "box(6)"
+  size 0.15 0.25 0.25
+}
+SolidBox {
+  translation -0.36 1.56 0.125
+  name "box(7)"
+  size 0.15 0.25 0.25
+}
+SolidBox {
+  translation -0.36 -0.44 0.125
+  name "box(8)"
+  size 0.15 0.25 0.25
+}
+SolidBox {
+  translation -0.36 -1.54 0.125
+  name "box(10)"
+  size 0.15 0.25 0.25
+}
+SolidBox {
+  translation -0.91 -1.98 0.125
+  name "box(11)"
+  size 0.15 0.25 0.25
+}
+SolidBox {
+  translation -1.64 -2.4 0.125
+  name "box(12)"
+  size 0.15 0.25 0.25
+}
+SolidBox {
+  translation 2.85 -0.9 0.125
+  name "box(9)"
+  size 0.15 0.25 0.25
+}
