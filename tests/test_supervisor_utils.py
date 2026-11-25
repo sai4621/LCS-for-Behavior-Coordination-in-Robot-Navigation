@@ -9,6 +9,7 @@ from supervisor_utils import (
     decode_message,
     encode_message,
     episode_timeout,
+    obstacle_contacts,
     parse_args,
     yaw_from_orientation,
     yaw_to_rotation,
@@ -94,6 +95,12 @@ class TestTimeout(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(ValueError):
                 parse_args(["timeout_factor=0"])
+
+
+class TestContacts(unittest.TestCase):
+    def test_floor_filtered(self):
+        points = [(0, 0, 0.0), (0, 0, 0.004), (0, 0, 0.006), (0, 0, 0.1)]
+        self.assertEqual(obstacle_contacts(points), [(0, 0, 0.006), (0, 0, 0.1)])
 
 
 if __name__ == "__main__":

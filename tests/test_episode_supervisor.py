@@ -39,6 +39,14 @@ class FakeNode:
         self.type_name = type_name
         self.def_name = def_name
         self.physics_resets = 0
+        self.contacts = []
+        self.tracking = None
+
+    def enableContactPointsTracking(self, period, include_descendants=False):
+        self.tracking = (period, include_descendants)
+
+    def getContactPoints(self, include_descendants=False):
+        return [types.SimpleNamespace(point=list(point), node_id=0) for point in self.contacts]
 
     def getTypeName(self):
         return self.type_name
@@ -94,6 +102,10 @@ class FakeSupervisor:
         self.nodes = nodes
         self.devices = {"emitter": FakeDevice(), "receiver": FakeDevice()}
         self.mode = None
+        self.time = 0.0
+
+    def getTime(self):
+        return self.time
 
     def simulationSetMode(self, mode):
         self.mode = mode
@@ -260,6 +272,45 @@ class TestRandomStarts(unittest.TestCase):
     def test_world_mode_has_no_sampler(self):
         sup, _ = make()
         self.assertIsNone(sup.sampler)
+
+
+class TestCollisions(unittest.TestCase):
+    def setUp(self):
+        self.sup, self.fake = make()
+        self.robot = self.fake.nodes["TURTLEBOT"]
+        self.fake.time = 5.0
+
+    def test_tracking_enabled(self):
+        self.assertEqual(self.robot.tracking, (32, True))
+
+    def test_floor_contacts_ignored(self):
+        self.robot.contacts = [(0.1, 0.2, 0.0), (0.1, 0.3, 0.001)]
+        self.assertFalse(self.sup.check_collision())
+        self.assertEqual(sent(self.fake), [])
+
+    def test_wall_contact_ends_episode(self):
+        self.robot.contacts = [(0.1, 0.2, 0.0), (0.3, 0.2, 0.04)]
+        self.assertTrue(self.sup.check_collision())
+        self.assertEqual(sent(self.fake)[-1], {"type": "reward", "done": True, "outcome": "collision"})
+        self.assertEqual(self.sup.collisions, 1)
+
+    def test_reported_once(self):
+        self.robot.contacts = [(0.3, 0.2, 0.04)]
+        self.sup.check_collision()
+        self.assertFalse(self.sup.check_collision())
+        self.assertEqual(len(sent(self.fake)), 1)
+
+    def test_ignored_right_after_reset(self):
+        self.sup.reset_episode()
+        self.robot.contacts = [(0.3, 0.2, 0.04)]
+        self.assertFalse(self.sup.check_collision())
+        self.fake.time += 0.2
+        self.assertTrue(self.sup.check_collision())
+
+    def test_ignored_between_episodes(self):
+        self.sup.episode_running = False
+        self.robot.contacts = [(0.3, 0.2, 0.04)]
+        self.assertFalse(self.sup.check_collision())
 
 
 if __name__ == "__main__":
