@@ -47,6 +47,24 @@ class TestFreeSpace(unittest.TestCase):
         self.assertFalse(space.connected((0.0, 0.0), (1.0, 0.0)))
 
 
+class TestPathLength(unittest.TestCase):
+    def test_straight_line(self):
+        space = FreeSpace((4.0, 4.0), [])
+        self.assertAlmostEqual(space.path_length((-1.0, 0.0), (1.0, 0.0)), 2.0, delta=0.06)
+
+    def test_detour_around_wall(self):
+        # wall with a gap at the top: the path has to go up and back down
+        space = FreeSpace((4.0, 4.0), [Box(0.0, -0.5, 0.0, 0.15, 3.0)])
+        length = space.path_length((-1.0, -1.5), (1.0, -1.5))
+        self.assertGreater(length, 4.5)
+        self.assertLess(length, 6.5)
+
+    def test_no_path(self):
+        space = split_arena()
+        self.assertIsNone(space.path_length((-1.0, 0.0), (1.0, 0.0)))
+        self.assertIsNone(space.path_length((0.0, 0.0), (1.0, 0.0)))
+
+
 class TestSampler(unittest.TestCase):
     def test_pairs_are_valid(self):
         space = split_arena()
@@ -58,6 +76,7 @@ class TestSampler(unittest.TestCase):
             self.assertTrue(space.is_clear(config["start"], 0.29))
             self.assertTrue(space.is_clear(config["goal"], 0.29))
             self.assertLessEqual(abs(config["yaw"]), math.pi)
+            self.assertGreaterEqual(config["path_length"], math.dist(config["start"], config["goal"]) - 0.1)
 
     def test_same_seed_same_pairs(self):
         a = StartGoalSampler(split_arena(), seed=7)

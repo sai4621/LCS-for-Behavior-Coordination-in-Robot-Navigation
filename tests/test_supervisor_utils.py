@@ -8,6 +8,7 @@ from unittest import mock
 from supervisor_utils import (
     decode_message,
     encode_message,
+    episode_timeout,
     parse_args,
     yaw_from_orientation,
     yaw_to_rotation,
@@ -50,7 +51,8 @@ class TestYaw(unittest.TestCase):
 class TestArgs(unittest.TestCase):
     def test_default(self):
         with mock.patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(parse_args([]), {"episodes": 0, "starts": "world", "seed": 0, "min_distance": 2.0})
+            self.assertEqual(parse_args([]), {"episodes": 0, "starts": "world", "seed": 0, "min_distance": 2.0,
+                                              "timeout_factor": 2.0, "min_timeout": 30.0})
 
     def test_random_starts(self):
         with mock.patch.dict(os.environ, {"SUP_SEED": "4"}, clear=True):
@@ -79,6 +81,19 @@ class TestArgs(unittest.TestCase):
         rotation = yaw_to_rotation(1.2)
         c, s = math.cos(rotation[3]), math.sin(rotation[3])
         self.assertAlmostEqual(yaw_from_orientation([c, -s, 0, s, c, 0, 0, 0, 1]), 1.2)
+
+
+class TestTimeout(unittest.TestCase):
+    def test_scales_with_path(self):
+        self.assertEqual(episode_timeout(9.0, 0.18, 2.0, 30.0), 100.0)
+
+    def test_minimum(self):
+        self.assertEqual(episode_timeout(1.0, 0.18, 2.0, 30.0), 30.0)
+
+    def test_bad_args(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(ValueError):
+                parse_args(["timeout_factor=0"])
 
 
 if __name__ == "__main__":
