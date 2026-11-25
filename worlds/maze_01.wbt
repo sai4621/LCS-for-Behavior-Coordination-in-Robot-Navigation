@@ -91,6 +91,23 @@ TurtleBot3Burger {
   translation -0.7492614854215921 1.5943377772544303 -0.0002511982564779025
   rotation -0.0022261160236793616 -0.005042566055149812 -0.9999848083521212 0.8271004913644585
   controller "navigation_controller"
+  controllerArgs [
+    "mode=baseline"
+    "goal=3.0,-3.08"
+  ]
+  extensionSlot [
+    GPS {
+    }
+    InertialUnit {
+      name "inertial unit"
+    }
+    Receiver {
+      channel 1
+    }
+    Emitter {
+      channel 2
+    }
+  ]
 }
 SolidBox {
   translation 0.3 0 0.125

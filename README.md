@@ -26,7 +26,21 @@ Can a learned rule set achieve higher goal-reaching success and fewer collisions
 - Phase 2: XCS implementation and evaluation in progress
 
 ## Running the Simulation
-Instructions to be finalized after controller integration.
+1. Open `worlds/maze_01.wbt` (Maze A) or `worlds/navigation_arena.wbt` in Webots R2025a.
+2. Select the TurtleBot3Burger and set its `controllerArgs`:
+   - `mode=baseline`: handwritten controller
+   - `mode=xcs_train` / `mode=xcs_eval`: XCS learning / evaluation (population in `models/`)
+   - `mode=force:0..3`: run a single behavior (for testing)
+   - `goal=x,y`, `timeout=120`, `supervisor=0|1`
+3. Run the simulation. Episode results are appended to `logs/episodes.csv`.
+
+Details: [docs/navigation.md](docs/navigation.md).
+
+## Tests
+```
+python3 -m unittest discover -s tests
+python3 -m unittest test_state_encoder
+```
 
 ## Team
 Add team members and contributions here.
