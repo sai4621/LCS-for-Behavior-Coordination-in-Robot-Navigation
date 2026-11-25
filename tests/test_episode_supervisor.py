@@ -16,6 +16,15 @@ class FakeField:
     def getSFVec3f(self):
         return self.value
 
+    def getSFVec2f(self):
+        return self.value
+
+    def getCount(self):
+        return len(self.value)
+
+    def getMFNode(self, index):
+        return self.value[index]
+
     def setSFVec3f(self, value):
         self.value = list(value)
 
@@ -24,9 +33,18 @@ class FakeField:
 
 
 class FakeNode:
-    def __init__(self, position, yaw=0.0):
+    def __init__(self, position, yaw=0.0, type_name="Robot", def_name="", **fields):
         self.fields = {"translation": FakeField(position), "rotation": FakeField([0, 0, 1, yaw])}
+        self.fields.update({name: FakeField(value) for name, value in fields.items()})
+        self.type_name = type_name
+        self.def_name = def_name
         self.physics_resets = 0
+
+    def getTypeName(self):
+        return self.type_name
+
+    def getDef(self):
+        return self.def_name
 
     def getField(self, name):
         return self.fields[name]
@@ -86,6 +104,9 @@ class FakeSupervisor:
     def getFromDef(self, name):
         return self.nodes.get(name)
 
+    def getRoot(self):
+        return FakeNode((0, 0, 0), children=list(self.nodes.values()))
+
     def getDevice(self, name):
         return self.devices[name]
 
@@ -96,12 +117,16 @@ episode_supervisor = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(episode_supervisor)
 
 
-def make(goal=True, episodes=0):
-    nodes = {"TURTLEBOT": FakeNode((-0.75, 1.59, 0.01), yaw=math.pi / 2)}
+def make(goal=True, episodes=0, **kwargs):
+    nodes = {
+        "TURTLEBOT": FakeNode((-0.75, 1.59, 0.01), yaw=math.pi / 2),
+        "ARENA": FakeNode((0, 0, 0), type_name="RectangleArena", floorSize=[4.0, 4.0]),
+        "WALL": FakeNode((0, 0, 0.15), type_name="SolidBox", size=[0.15, 4.0, 0.3]),
+    }
     if goal:
-        nodes["GOAL"] = FakeNode((3.0, -3.08, 0.025))
+        nodes["GOAL"] = FakeNode((3.0, -3.08, 0.025), type_name="SolidBox", def_name="GOAL", size=[1, 1, 0.05])
     fake = FakeSupervisor(nodes)
-    return episode_supervisor.EpisodeSupervisor(fake, episodes=episodes), fake
+    return episode_supervisor.EpisodeSupervisor(fake, episodes=episodes, **kwargs), fake
 
 
 def sent(fake):
@@ -192,6 +217,49 @@ class TestResets(unittest.TestCase):
         self.assertEqual([m["type"] for m in sent(fake)], ["reset"])
         self.assertTrue(sup.finished)
         self.assertEqual(fake.mode, FakeSupervisor.SIMULATION_MODE_PAUSE)
+
+
+class TestRandomStarts(unittest.TestCase):
+    def test_reads_world(self):
+        sup, _ = make(starts="random")
+        space = sup.sampler.space
+        self.assertEqual(space.arena_size, (4.0, 4.0))
+        self.assertEqual(len(space.boxes), 1)
+        self.assertFalse(space.connected((-1.0, 0.0), (1.0, 0.0)))
+
+    def test_reset_uses_sampled_pair(self):
+        sup, fake = make(starts="random", seed=3, min_distance=1.0)
+        sup.handle(end_message(1))
+        message = sent(fake)[-1]
+        x, y = fake.nodes["TURTLEBOT"].fields["translation"].value[:2]
+        self.assertTrue(sup.sampler.space.connected((x, y), message["goal"]))
+        self.assertEqual(fake.nodes["GOAL"].fields["translation"].value[:2], message["goal"])
+
+    def test_timeout_from_path_length(self):
+        sup, fake = make(starts="random", seed=3, min_distance=1.0, timeout_factor=3.0, min_timeout=1.0)
+        sup.handle(end_message(1))
+        message = sent(fake)[-1]
+        x, y = fake.nodes["TURTLEBOT"].fields["translation"].value[:2]
+        expected = 3.0 * sup.sampler.space.path_length((x, y), message["goal"]) / 0.18
+        self.assertAlmostEqual(message["timeout"], expected, delta=0.1)
+
+    def test_world_mode_sends_no_timeout(self):
+        sup, fake = make()
+        sup.handle(end_message(1))
+        self.assertNotIn("timeout", sent(fake)[-1])
+
+    def test_same_seed_same_episodes(self):
+        goals = []
+        for _ in range(2):
+            sup, fake = make(starts="random", seed=5, min_distance=1.0)
+            for episode in range(3):
+                sup.handle(end_message(episode + 1))
+            goals.append([m["goal"] for m in sent(fake)])
+        self.assertEqual(goals[0], goals[1])
+
+    def test_world_mode_has_no_sampler(self):
+        sup, _ = make()
+        self.assertIsNone(sup.sampler)
 
 
 if __name__ == "__main__":

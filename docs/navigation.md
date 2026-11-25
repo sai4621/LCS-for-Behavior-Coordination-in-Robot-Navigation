@@ -160,7 +160,7 @@ JSON strings. The robot's Receiver listens on channel 1 and its Emitter sends on
 channel 2.
 
 **Supervisor → robot:**
-- `{"type": "reset", "goal": [x, y]}`: start a new episode (goal optional). The
+- `{"type": "reset", "goal": [x, y], "timeout": s}`: start a new episode (goal and timeout optional; timeout falls back to the `timeout` arg). The
   Supervisor moves the robot itself; the controller clears all episode state.
 - `{"type": "reward", "reward": r, "done": false, "outcome": null}`: added to the
   reward for the current decision. `done: true` ends the episode, and `outcome` is
