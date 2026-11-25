@@ -2,7 +2,16 @@ import json
 import math
 import unittest
 
-from supervisor_utils import decode_message, encode_message, yaw_from_orientation
+import os
+from unittest import mock
+
+from supervisor_utils import (
+    decode_message,
+    encode_message,
+    parse_args,
+    yaw_from_orientation,
+    yaw_to_rotation,
+)
 
 
 def rotation_z(angle):
@@ -36,6 +45,30 @@ class TestYaw(unittest.TestCase):
     def test_wrong_size(self):
         with self.assertRaises(ValueError):
             yaw_from_orientation([1, 0, 0])
+
+
+class TestArgs(unittest.TestCase):
+    def test_default(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(parse_args([]), {"episodes": 0})
+
+    def test_episodes(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(parse_args(["episodes=5"])["episodes"], 5)
+
+    def test_env_wins(self):
+        with mock.patch.dict(os.environ, {"SUP_EPISODES": "3"}):
+            self.assertEqual(parse_args(["episodes=5"])["episodes"], 3)
+
+    def test_negative(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(ValueError):
+                parse_args(["episodes=-1"])
+
+    def test_yaw_round_trip(self):
+        rotation = yaw_to_rotation(1.2)
+        c, s = math.cos(rotation[3]), math.sin(rotation[3])
+        self.assertAlmostEqual(yaw_from_orientation([c, -s, 0, s, c, 0, 0, 0, 1]), 1.2)
 
 
 if __name__ == "__main__":
