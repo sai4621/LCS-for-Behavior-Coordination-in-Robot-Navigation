@@ -126,6 +126,7 @@ Options go in `controllerArgs` in the `.wbt` file (or environment variables `NAV
 | `supervisor` | `1` = the Supervisor decides episode end and reward | `0` |
 | `log` | episode CSV | `logs/episodes.csv` |
 | `seed` | XCS RNG seed | `42` |
+| `collision` | `lidar` (LiDAR reading < 0.13 m) or `supervisor` (the Supervisor's contact check) | `lidar` |
 
 Each timestep:
 1. Sense and build the `Observation`.

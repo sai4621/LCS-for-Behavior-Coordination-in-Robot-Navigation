@@ -1,8 +1,8 @@
 """Supervisor controller that manages episodes from outside the robot.
 
-Finds the robot and goal pad, listens to the robot's messages, and resets the
-robot whenever an episode ends, either to its start pose or to a random
-reachable start/goal pair.
+Finds the robot and goal pad, listens to the robot's messages, ends an episode
+when the robot touches a wall or box, and resets the robot whenever an episode
+ends, either to its start pose or to a random reachable start/goal pair.
 """
 import math
 import sys
@@ -17,6 +17,9 @@ from controller import Supervisor  # noqa: E402
 import supervisor_utils as su  # noqa: E402
 from behaviors import CONFIG as BEHAVIOR_CONFIG  # noqa: E402
 from start_goal import Box, FreeSpace, StartGoalSampler  # noqa: E402
+
+
+RESET_GRACE = 0.1  # s after a reset before contacts count, so the old pose's contacts are ignored
 
 
 class EpisodeSupervisor:
@@ -42,6 +45,7 @@ class EpisodeSupervisor:
         self.robot_rotation = self.robot_node.getField("rotation")
         self.start_position, self.start_yaw = self.robot_pose()
         self.robot_height = self.robot_translation.getSFVec3f()[2]
+        self.robot_node.enableContactPointsTracking(self.timestep, True)
         self.goal_translation = self.goal_node.getField("translation") if self.goal_node else None
         self.sampler = None
         if starts == "random":
@@ -50,6 +54,9 @@ class EpisodeSupervisor:
         self.last_status = None
         self.episodes_seen = 0
         self.finished = False
+        self.episode_running = True
+        self.reset_time = 0.0
+        self.collisions = 0
 
     def robot_pose(self):
         x, y = self.robot_node.getPosition()[:2]
@@ -95,6 +102,8 @@ class EpisodeSupervisor:
         start = self.start_position if start is None else start
         yaw = self.start_yaw if yaw is None else yaw
         self.place_robot(start, yaw)
+        self.episode_running = True
+        self.reset_time = self.supervisor.getTime()
         message = {"type": "reset"}
         if goal is not None:
             self.place_goal(goal)
@@ -126,6 +135,7 @@ class EpisodeSupervisor:
         if message["type"] == "status":
             self.last_status = message
         elif message["type"] == "episode_end":
+            self.episode_running = False
             self.episodes_seen += 1
             print(f"[sup] episode {message.get('episode')} ended: {message.get('outcome')} "
                   f"after {message.get('sim_time')}s", flush=True)
@@ -143,6 +153,20 @@ class EpisodeSupervisor:
                                          self.timeout_factor, self.min_timeout)
             self.reset_episode(config["start"], config["yaw"], config["goal"], timeout)
 
+    def check_collision(self):
+        if not self.episode_running or self.supervisor.getTime() - self.reset_time < RESET_GRACE:
+            return False
+        points = [contact.point for contact in self.robot_node.getContactPoints(True)]
+        hits = su.obstacle_contacts(points)
+        if not hits:
+            return False
+        self.episode_running = False
+        self.collisions += 1
+        x, y, z = hits[0]
+        print(f"[sup] collision at ({x:.2f}, {y:.2f}, {z:.3f})", flush=True)
+        self.send({"type": "reward", "done": True, "outcome": "collision"})
+        return True
+
     def finish(self):
         self.finished = True
         print(f"[sup] done after {self.episodes_seen} episodes", flush=True)
@@ -157,6 +181,7 @@ class EpisodeSupervisor:
         while self.supervisor.step(self.timestep) != -1:
             for message in self.receive():
                 self.handle(message)
+            self.check_collision()
 
 
 if __name__ == "__main__":

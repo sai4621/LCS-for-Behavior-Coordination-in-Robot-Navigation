@@ -26,9 +26,10 @@ RectangleArena {
   wallHeight 0.4
 }
 DEF GOAL SolidBox {
-  translation 3 -3.08 0.025
+  translation 3 -3.08 0.0025
   name "goal"
-  size 1 1 0.05
+  size 0.5 0.5 0.005
+  enableBoundingObject FALSE
   appearance PBRAppearance {
     baseColor 0 1 0.0988022
     baseColorMap ImageTexture {
@@ -79,6 +80,7 @@ DEF TURTLEBOT TurtleBot3Burger {
   controllerArgs [
     "mode=baseline"
     "goal=3.0,-3.08"
+    "collision=supervisor"
   ]
   extensionSlot [
     RobotisLds01 {

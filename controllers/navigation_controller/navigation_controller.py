@@ -8,6 +8,7 @@ environment variables NAV_MODE / NAV_GOAL / ... which take precedence):
     model=<path>          XCS population file (default models/xcs_population.json)
     timeout=<seconds>     local episode timeout          (default 120)
     supervisor=0|1        1 = episodes/rewards come from the Supervisor (no local termination)
+    collision=lidar|supervisor   who detects collisions; supervisor = the Supervisor's contact check
     log=<path>            episode CSV                    (default logs/episodes.csv)
 
 Every timestep: read LiDAR/GPS/IMU -> Observation -> run the active behavior.
@@ -17,6 +18,7 @@ xcs_train, apply one XCS update for the previous decision.
 Supervisor message protocol (JSON strings; robot Receiver channel 1, Emitter channel 2):
   in : {"type": "reset", "goal": [x, y], "timeout": s}  start a new episode (goal, timeout optional)
        {"type": "reward", "reward": r, "done": bool, "outcome": "goal|collision|timeout"}
+                                                     (no "reward" key = end the episode, keep the local reward)
   out: {"type": "status", "t", "action", "state", "goal_distance", "min_range"}  every decision
        {"type": "episode_end", "outcome", "time", ...}                          locally detected end
 """
@@ -56,6 +58,7 @@ def parse_args(argv):
         "supervisor": "0",
         "log": str(ROOT / "logs" / "episodes.csv"),
         "seed": "42",
+        "collision": "lidar",
     }
     for arg in argv:
         if "=" in arg:
@@ -75,6 +78,8 @@ def parse_args(argv):
         behaviors.command(forced, sensors.Observation([9] * 5, 0.0, 9.0))  # validates the ID
     elif mode not in ("baseline", "xcs_train", "xcs_eval"):
         raise ValueError(f"unknown mode {mode!r}")
+    if cfg["collision"] not in ("lidar", "supervisor"):
+        raise ValueError("collision must be 'lidar' or 'supervisor'")
     return {
         "mode": mode,
         "forced": forced,
@@ -84,6 +89,7 @@ def parse_args(argv):
         "supervisor": cfg["supervisor"] in ("1", "true", "yes"),
         "log": Path(cfg["log"]),
         "seed": int(cfg["seed"]),
+        "collision": cfg["collision"],
     }
 
 
@@ -271,10 +277,11 @@ class NavigationController:
                     self.episode_index -= 1
                 self.start_episode(message.get("goal"), message.get("timeout"))
             elif kind == "reward":
-                self.pending_reward += float(message.get("reward", 0.0))
+                if "reward" in message:
+                    self.pending_reward += float(message["reward"])
+                    self.reward_received = True
                 self.pending_done = self.pending_done or bool(message.get("done", False))
                 self.pending_outcome = message.get("outcome") or self.pending_outcome
-                self.reward_received = True
 
     # ----------------------------------------------------------- sensing
     def observe(self, t):
@@ -313,7 +320,7 @@ class NavigationController:
             return None
         if obs.goal_distance <= GOAL_REACHED_DIST:
             return "goal"
-        if obs.min_range < COLLISION_DIST:
+        if self.cfg["collision"] == "lidar" and obs.min_range < COLLISION_DIST:
             return "collision"
         if t - self.start_time >= self.timeout:
             return "timeout"
