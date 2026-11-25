@@ -5,6 +5,7 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/RectangleArena.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/solids/protos/SolidBox.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/robotis/turtlebot/protos/TurtleBot3Burger.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/devices/robotis/protos/RobotisLds01.proto"
 
 WorldInfo {
 }
@@ -21,7 +22,7 @@ RectangleArena {
 Pose {
   translation 0.2 0.25 0.002
 }
-TurtleBot3Burger {
+DEF TURTLEBOT TurtleBot3Burger {
   hidden position_0_0 2.8907885412300235e-11
   hidden position_0_1 1.928978145946635e-11
   hidden position_0_2 2.195054587621798e-06
@@ -37,6 +38,8 @@ TurtleBot3Burger {
     "goal=0.35,0.35"
   ]
   extensionSlot [
+    RobotisLds01 {
+    }
     GPS {
     }
     InertialUnit {
@@ -59,4 +62,17 @@ Shape {
 SolidBox {
   translation 0.3 0 0.125
   size 0.15 0.25 0.25
+}
+Robot {
+  name "episode_supervisor"
+  controller "episode_supervisor"
+  supervisor TRUE
+  children [
+    Emitter {
+      channel 1
+    }
+    Receiver {
+      channel 2
+    }
+  ]
 }
