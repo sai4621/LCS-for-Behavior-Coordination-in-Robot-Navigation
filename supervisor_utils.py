@@ -40,18 +40,25 @@ def yaw_from_orientation(matrix):
 
 
 def parse_args(argv):
-    """episodes=N stops after N episodes (0 = keep going). SUP_EPISODES overrides it."""
-    cfg = {"episodes": "0"}
+    """episodes=N stops after N episodes (0 = keep going).
+    starts=world uses the world's start pose and goal pad, starts=random samples reachable pairs.
+    SUP_<KEY> environment variables override the controllerArgs.
+    """
+    cfg = {"episodes": "0", "starts": "world", "seed": "0", "min_distance": "2.0"}
     for arg in argv:
         if "=" in arg:
             key, value = arg.split("=", 1)
             cfg[key.strip().lower()] = value.strip()
-    if os.environ.get("SUP_EPISODES"):
-        cfg["episodes"] = os.environ["SUP_EPISODES"]
+    for key in list(cfg):
+        if os.environ.get("SUP_" + key.upper()):
+            cfg[key] = os.environ["SUP_" + key.upper()]
     episodes = int(cfg["episodes"])
     if episodes < 0:
         raise ValueError("episodes must be 0 or more")
-    return {"episodes": episodes}
+    if cfg["starts"] not in ("world", "random"):
+        raise ValueError("starts must be 'world' or 'random'")
+    return {"episodes": episodes, "starts": cfg["starts"], "seed": int(cfg["seed"]),
+            "min_distance": float(cfg["min_distance"])}
 
 
 def yaw_to_rotation(yaw):
