@@ -261,8 +261,12 @@ class NavigationController:
                 continue
             kind = message.get("type")
             if kind == "reset":
-                if self.running and self.last_obs is not None:
-                    self.end_episode("reset", self.last_obs)
+                if self.running:
+                    # the supervisor cut this episode short (e.g. to move the robot before the
+                    # first real one), so it isn't logged or counted
+                    print(f"[nav] episode {self.episode_index} abandoned by reset", flush=True)
+                    self.stop_motors()
+                    self.episode_index -= 1
                 self.start_episode(message.get("goal"))
             elif kind == "reward":
                 self.pending_reward += float(message.get("reward", 0.0))

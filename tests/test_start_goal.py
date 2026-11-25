@@ -1,0 +1,83 @@
+import math
+import unittest
+
+from start_goal import Box, FreeSpace, StartGoalSampler
+
+
+def split_arena():
+    # 4x4 arena with a wall all the way across x = 0
+    return FreeSpace((4.0, 4.0), [Box(0.0, 0.0, 0.0, 0.15, 4.0)])
+
+
+class TestBox(unittest.TestCase):
+    def test_contains(self):
+        box = Box(1.0, 1.0, 0.0, 0.2, 1.0)
+        self.assertTrue(box.contains((1.0, 1.4)))
+        self.assertFalse(box.contains((1.2, 1.0)))
+        self.assertTrue(box.contains((1.2, 1.0), margin=0.11))
+
+    def test_rotated(self):
+        box = Box(0.0, 0.0, math.pi / 2, 0.2, 2.0)
+        self.assertTrue(box.contains((0.9, 0.0)))
+        self.assertFalse(box.contains((0.0, 0.9)))
+
+
+class TestFreeSpace(unittest.TestCase):
+    def test_open_arena_is_connected(self):
+        space = FreeSpace((4.0, 4.0), [])
+        self.assertTrue(space.connected((-1.5, -1.5), (1.5, 1.5)))
+
+    def test_wall_splits_regions(self):
+        space = split_arena()
+        self.assertFalse(space.connected((-1.0, 0.0), (1.0, 0.0)))
+        self.assertTrue(space.connected((-1.0, -1.5), (-1.0, 1.5)))
+
+    def test_gap_reconnects(self):
+        space = FreeSpace((4.0, 4.0), [Box(0.0, -1.0, 0.0, 0.15, 2.0), Box(0.0, 1.6, 0.0, 0.15, 0.8)])
+        self.assertTrue(space.connected((-1.0, 0.0), (1.0, 0.0)))
+
+    def test_walls_and_boxes_not_clear(self):
+        space = split_arena()
+        self.assertFalse(space.is_clear((1.95, 0.5), 0.11))
+        self.assertFalse(space.is_clear((0.05, 0.5), 0.11))
+        self.assertTrue(space.is_clear((1.0, 0.5), 0.11))
+
+    def test_inside_box_not_connected(self):
+        space = split_arena()
+        self.assertFalse(space.connected((0.0, 0.0), (1.0, 0.0)))
+
+
+class TestSampler(unittest.TestCase):
+    def test_pairs_are_valid(self):
+        space = split_arena()
+        sampler = StartGoalSampler(space, seed=1, min_distance=1.5)
+        for _ in range(30):
+            config = sampler.sample()
+            self.assertGreaterEqual(math.dist(config["start"], config["goal"]), 1.5)
+            self.assertTrue(space.connected(config["start"], config["goal"]))
+            self.assertTrue(space.is_clear(config["start"], 0.29))
+            self.assertTrue(space.is_clear(config["goal"], 0.29))
+            self.assertLessEqual(abs(config["yaw"]), math.pi)
+
+    def test_same_seed_same_pairs(self):
+        a = StartGoalSampler(split_arena(), seed=7)
+        b = StartGoalSampler(split_arena(), seed=7)
+        self.assertEqual([a.sample() for _ in range(5)], [b.sample() for _ in range(5)])
+
+    def test_different_seed(self):
+        a = StartGoalSampler(split_arena(), seed=1)
+        b = StartGoalSampler(split_arena(), seed=2)
+        self.assertNotEqual([a.sample() for _ in range(5)], [b.sample() for _ in range(5)])
+
+    def test_too_far_apart(self):
+        sampler = StartGoalSampler(FreeSpace((2.0, 2.0), []), min_distance=10.0, max_tries=50)
+        with self.assertRaises(RuntimeError):
+            sampler.sample()
+
+    def test_no_room(self):
+        with self.assertRaises(ValueError):
+            StartGoalSampler(FreeSpace((0.5, 0.5), []))
+
+
+if __name__ == "__main__":
+    unittest.main()

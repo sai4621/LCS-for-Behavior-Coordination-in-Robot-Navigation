@@ -50,7 +50,17 @@ class TestYaw(unittest.TestCase):
 class TestArgs(unittest.TestCase):
     def test_default(self):
         with mock.patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(parse_args([]), {"episodes": 0})
+            self.assertEqual(parse_args([]), {"episodes": 0, "starts": "world", "seed": 0, "min_distance": 2.0})
+
+    def test_random_starts(self):
+        with mock.patch.dict(os.environ, {"SUP_SEED": "4"}, clear=True):
+            cfg = parse_args(["starts=random", "seed=1", "min_distance=3"])
+        self.assertEqual((cfg["starts"], cfg["seed"], cfg["min_distance"]), ("random", 4, 3.0))
+
+    def test_bad_starts(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(ValueError):
+                parse_args(["starts=somewhere"])
 
     def test_episodes(self):
         with mock.patch.dict(os.environ, {}, clear=True):
