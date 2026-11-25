@@ -36,7 +36,7 @@ Can a learned rule set achieve higher goal-reaching success and fewer collisions
 
 Details: [docs/navigation.md](docs/navigation.md).
 
-Both worlds also run an `episode_supervisor` Supervisor node that manages episodes from outside the robot. Details: [docs/simulation.md](docs/simulation.md).
+Supervisor setup: [docs/simulation.md](docs/simulation.md).
 
 ## Tests
 ```
