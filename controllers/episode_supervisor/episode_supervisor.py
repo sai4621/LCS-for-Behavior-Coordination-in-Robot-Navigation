@@ -1,7 +1,8 @@
 """Supervisor controller that manages episodes from outside the robot.
 
 Finds the robot and goal pad, listens to the robot's messages, and resets the
-robot to its start pose whenever an episode ends.
+robot whenever an episode ends, either to its start pose or to a random
+reachable start/goal pair.
 """
 import math
 import sys
@@ -14,12 +15,17 @@ if str(ROOT) not in sys.path:
 from controller import Supervisor  # noqa: E402
 
 import supervisor_utils as su  # noqa: E402
+from behaviors import CONFIG as BEHAVIOR_CONFIG  # noqa: E402
+from start_goal import Box, FreeSpace, StartGoalSampler  # noqa: E402
 
 
 class EpisodeSupervisor:
 
-    def __init__(self, supervisor, episodes=0):
+    def __init__(self, supervisor, episodes=0, starts="world", seed=0, min_distance=2.0,
+                 timeout_factor=2.0, min_timeout=30.0):
         self.supervisor = supervisor
+        self.timeout_factor = timeout_factor
+        self.min_timeout = min_timeout
         self.timestep = int(supervisor.getBasicTimeStep())
         self.max_episodes = episodes
         self.robot_node = supervisor.getFromDef(su.ROBOT_DEF)
@@ -37,6 +43,9 @@ class EpisodeSupervisor:
         self.start_position, self.start_yaw = self.robot_pose()
         self.robot_height = self.robot_translation.getSFVec3f()[2]
         self.goal_translation = self.goal_node.getField("translation") if self.goal_node else None
+        self.sampler = None
+        if starts == "random":
+            self.sampler = StartGoalSampler(self.free_space(), seed=seed, min_distance=min_distance)
 
         self.last_status = None
         self.episodes_seen = 0
@@ -51,6 +60,24 @@ class EpisodeSupervisor:
             return None
         return tuple(self.goal_node.getPosition()[:2])
 
+    def free_space(self):
+        arena_size, arena_center, boxes = None, (0.0, 0.0), []
+        children = self.supervisor.getRoot().getField("children")
+        for index in range(children.getCount()):
+            node = children.getMFNode(index)
+            kind = node.getTypeName()
+            if kind == "RectangleArena":
+                arena_size = tuple(node.getField("floorSize").getSFVec2f())
+                arena_center = tuple(node.getField("translation").getSFVec3f()[:2])
+            elif kind == "SolidBox" and node.getDef() != su.GOAL_DEF:
+                x, y = node.getField("translation").getSFVec3f()[:2]
+                size_x, size_y = node.getField("size").getSFVec3f()[:2]
+                boxes.append(Box(x, y, su.yaw_from_orientation(node.getOrientation()), size_x, size_y))
+        if arena_size is None:
+            raise RuntimeError("starts=random needs a RectangleArena in the world")
+        print(f"[sup] free space: {arena_size[0]}x{arena_size[1]} m arena, {len(boxes)} boxes", flush=True)
+        return FreeSpace(arena_size, boxes, arena_center)
+
     def place_robot(self, position, yaw):
         x, y = position
         self.robot_translation.setSFVec3f([x, y, self.robot_height])
@@ -64,7 +91,7 @@ class EpisodeSupervisor:
         z = self.goal_translation.getSFVec3f()[2]
         self.goal_translation.setSFVec3f([x, y, z])
 
-    def reset_episode(self, start=None, yaw=None, goal=None):
+    def reset_episode(self, start=None, yaw=None, goal=None, timeout=None):
         start = self.start_position if start is None else start
         yaw = self.start_yaw if yaw is None else yaw
         self.place_robot(start, yaw)
@@ -74,9 +101,11 @@ class EpisodeSupervisor:
             message["goal"] = list(goal)
         elif self.goal_node is not None:
             message["goal"] = list(self.goal_position())
+        if timeout is not None:
+            message["timeout"] = timeout
         self.send(message)
         print(f"[sup] reset | robot at ({start[0]:.2f}, {start[1]:.2f}), heading "
-              f"{math.degrees(yaw):.0f} deg, goal {message.get('goal')}", flush=True)
+              f"{math.degrees(yaw):.0f} deg, goal {message.get('goal')}, timeout {message.get('timeout')}", flush=True)
 
     def send(self, message):
         self.emitter.send(su.encode_message(message))
@@ -103,7 +132,16 @@ class EpisodeSupervisor:
             if self.max_episodes and self.episodes_seen >= self.max_episodes:
                 self.finish()
             else:
-                self.reset_episode()
+                self.next_episode()
+
+    def next_episode(self):
+        if self.sampler is None:
+            self.reset_episode()
+        else:
+            config = self.sampler.sample()
+            timeout = su.episode_timeout(config["path_length"], BEHAVIOR_CONFIG["max_speed"],
+                                         self.timeout_factor, self.min_timeout)
+            self.reset_episode(config["start"], config["yaw"], config["goal"], timeout)
 
     def finish(self):
         self.finished = True
@@ -114,6 +152,8 @@ class EpisodeSupervisor:
         (x, y), yaw = self.start_position, self.start_yaw
         print(f"[sup] robot at ({x:.2f}, {y:.2f}), heading {math.degrees(yaw):.0f} deg, "
               f"goal pad {self.goal_position()}", flush=True)
+        if self.sampler is not None:
+            self.next_episode()
         while self.supervisor.step(self.timestep) != -1:
             for message in self.receive():
                 self.handle(message)
@@ -121,4 +161,6 @@ class EpisodeSupervisor:
 
 if __name__ == "__main__":
     cfg = su.parse_args(sys.argv[1:])
-    EpisodeSupervisor(Supervisor(), episodes=cfg["episodes"]).run()
+    EpisodeSupervisor(Supervisor(), episodes=cfg["episodes"], starts=cfg["starts"], seed=cfg["seed"],
+                      min_distance=cfg["min_distance"], timeout_factor=cfg["timeout_factor"],
+                      min_timeout=cfg["min_timeout"]).run()
