@@ -235,6 +235,19 @@ class TestRandomStarts(unittest.TestCase):
         self.assertTrue(sup.sampler.space.connected((x, y), message["goal"]))
         self.assertEqual(fake.nodes["GOAL"].fields["translation"].value[:2], message["goal"])
 
+    def test_timeout_from_path_length(self):
+        sup, fake = make(starts="random", seed=3, min_distance=1.0, timeout_factor=3.0, min_timeout=1.0)
+        sup.handle(end_message(1))
+        message = sent(fake)[-1]
+        x, y = fake.nodes["TURTLEBOT"].fields["translation"].value[:2]
+        expected = 3.0 * sup.sampler.space.path_length((x, y), message["goal"]) / 0.18
+        self.assertAlmostEqual(message["timeout"], expected, delta=0.1)
+
+    def test_world_mode_sends_no_timeout(self):
+        sup, fake = make()
+        sup.handle(end_message(1))
+        self.assertNotIn("timeout", sent(fake)[-1])
+
     def test_same_seed_same_episodes(self):
         goals = []
         for _ in range(2):

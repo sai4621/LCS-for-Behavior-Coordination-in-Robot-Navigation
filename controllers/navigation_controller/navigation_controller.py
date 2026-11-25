@@ -15,7 +15,7 @@ Every DECISION_INTERVAL (0.5 s): choose a behavior (baseline or XCS) and, in
 xcs_train, apply one XCS update for the previous decision.
 
 Supervisor message protocol (JSON strings; robot Receiver channel 1, Emitter channel 2):
-  in : {"type": "reset", "goal": [x, y]}        start a new episode (goal optional)
+  in : {"type": "reset", "goal": [x, y], "timeout": s}  start a new episode (goal, timeout optional)
        {"type": "reward", "reward": r, "done": bool, "outcome": "goal|collision|timeout"}
   out: {"type": "status", "t", "action", "state", "goal_distance", "min_range"}  every decision
        {"type": "episode_end", "outcome", "time", ...}                          locally detected end
@@ -182,9 +182,10 @@ class NavigationController:
             self.emitter.send(json.dumps(message))
 
     # ----------------------------------------------------------- episodes
-    def start_episode(self, goal=None):
+    def start_episode(self, goal=None, timeout=None):
         if goal is not None:
             self.goal = (float(goal[0]), float(goal[1]))
+        self.timeout = float(timeout) if timeout is not None else self.cfg["timeout"]
         self.episode_index += 1
         self.running = True
         self.start_time = self.robot.getTime()
@@ -206,7 +207,8 @@ class NavigationController:
         self.path_length = 0.0
         self.last_xy = None
         self.last_obs = None
-        print(f"[nav] episode {self.episode_index} start | mode={self.cfg['mode']} goal={self.goal}", flush=True)
+        print(f"[nav] episode {self.episode_index} start | mode={self.cfg['mode']} goal={self.goal} "
+              f"timeout={self.timeout:g}s", flush=True)
 
     def end_episode(self, outcome, obs):
         self.running = False
@@ -267,7 +269,7 @@ class NavigationController:
                     print(f"[nav] episode {self.episode_index} abandoned by reset", flush=True)
                     self.stop_motors()
                     self.episode_index -= 1
-                self.start_episode(message.get("goal"))
+                self.start_episode(message.get("goal"), message.get("timeout"))
             elif kind == "reward":
                 self.pending_reward += float(message.get("reward", 0.0))
                 self.pending_done = self.pending_done or bool(message.get("done", False))
@@ -313,7 +315,7 @@ class NavigationController:
             return "goal"
         if obs.min_range < COLLISION_DIST:
             return "collision"
-        if t - self.start_time >= self.cfg["timeout"]:
+        if t - self.start_time >= self.timeout:
             return "timeout"
         return None
 

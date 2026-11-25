@@ -15,13 +15,17 @@ if str(ROOT) not in sys.path:
 from controller import Supervisor  # noqa: E402
 
 import supervisor_utils as su  # noqa: E402
+from behaviors import CONFIG as BEHAVIOR_CONFIG  # noqa: E402
 from start_goal import Box, FreeSpace, StartGoalSampler  # noqa: E402
 
 
 class EpisodeSupervisor:
 
-    def __init__(self, supervisor, episodes=0, starts="world", seed=0, min_distance=2.0):
+    def __init__(self, supervisor, episodes=0, starts="world", seed=0, min_distance=2.0,
+                 timeout_factor=2.0, min_timeout=30.0):
         self.supervisor = supervisor
+        self.timeout_factor = timeout_factor
+        self.min_timeout = min_timeout
         self.timestep = int(supervisor.getBasicTimeStep())
         self.max_episodes = episodes
         self.robot_node = supervisor.getFromDef(su.ROBOT_DEF)
@@ -87,7 +91,7 @@ class EpisodeSupervisor:
         z = self.goal_translation.getSFVec3f()[2]
         self.goal_translation.setSFVec3f([x, y, z])
 
-    def reset_episode(self, start=None, yaw=None, goal=None):
+    def reset_episode(self, start=None, yaw=None, goal=None, timeout=None):
         start = self.start_position if start is None else start
         yaw = self.start_yaw if yaw is None else yaw
         self.place_robot(start, yaw)
@@ -97,9 +101,11 @@ class EpisodeSupervisor:
             message["goal"] = list(goal)
         elif self.goal_node is not None:
             message["goal"] = list(self.goal_position())
+        if timeout is not None:
+            message["timeout"] = timeout
         self.send(message)
         print(f"[sup] reset | robot at ({start[0]:.2f}, {start[1]:.2f}), heading "
-              f"{math.degrees(yaw):.0f} deg, goal {message.get('goal')}", flush=True)
+              f"{math.degrees(yaw):.0f} deg, goal {message.get('goal')}, timeout {message.get('timeout')}", flush=True)
 
     def send(self, message):
         self.emitter.send(su.encode_message(message))
@@ -133,7 +139,9 @@ class EpisodeSupervisor:
             self.reset_episode()
         else:
             config = self.sampler.sample()
-            self.reset_episode(config["start"], config["yaw"], config["goal"])
+            timeout = su.episode_timeout(config["path_length"], BEHAVIOR_CONFIG["max_speed"],
+                                         self.timeout_factor, self.min_timeout)
+            self.reset_episode(config["start"], config["yaw"], config["goal"], timeout)
 
     def finish(self):
         self.finished = True
@@ -154,4 +162,5 @@ class EpisodeSupervisor:
 if __name__ == "__main__":
     cfg = su.parse_args(sys.argv[1:])
     EpisodeSupervisor(Supervisor(), episodes=cfg["episodes"], starts=cfg["starts"], seed=cfg["seed"],
-                      min_distance=cfg["min_distance"]).run()
+                      min_distance=cfg["min_distance"], timeout_factor=cfg["timeout_factor"],
+                      min_timeout=cfg["min_timeout"]).run()

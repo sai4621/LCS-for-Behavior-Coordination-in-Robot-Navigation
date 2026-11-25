@@ -42,9 +42,12 @@ def yaw_from_orientation(matrix):
 def parse_args(argv):
     """episodes=N stops after N episodes (0 = keep going).
     starts=world uses the world's start pose and goal pad, starts=random samples reachable pairs.
+    With random pairs each episode's timeout is timeout_factor x (shortest path / cruise speed),
+    and never less than min_timeout seconds.
     SUP_<KEY> environment variables override the controllerArgs.
     """
-    cfg = {"episodes": "0", "starts": "world", "seed": "0", "min_distance": "2.0"}
+    cfg = {"episodes": "0", "starts": "world", "seed": "0", "min_distance": "2.0",
+           "timeout_factor": "2.0", "min_timeout": "30"}
     for arg in argv:
         if "=" in arg:
             key, value = arg.split("=", 1)
@@ -57,9 +60,17 @@ def parse_args(argv):
         raise ValueError("episodes must be 0 or more")
     if cfg["starts"] not in ("world", "random"):
         raise ValueError("starts must be 'world' or 'random'")
+    timeout_factor, min_timeout = float(cfg["timeout_factor"]), float(cfg["min_timeout"])
+    if timeout_factor <= 0 or min_timeout <= 0:
+        raise ValueError("timeout_factor and min_timeout must be positive")
     return {"episodes": episodes, "starts": cfg["starts"], "seed": int(cfg["seed"]),
-            "min_distance": float(cfg["min_distance"])}
+            "min_distance": float(cfg["min_distance"]), "timeout_factor": timeout_factor,
+            "min_timeout": min_timeout}
 
 
 def yaw_to_rotation(yaw):
     return [0.0, 0.0, 1.0, float(yaw)]
+
+
+def episode_timeout(path_length, speed, factor, minimum):
+    return round(max(minimum, factor * path_length / speed), 1)

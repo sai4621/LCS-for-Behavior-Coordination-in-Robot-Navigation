@@ -2,9 +2,11 @@
 
 The free space is a grid over the arena. A cell is passable if the robot fits
 there without touching a box or wall, and a start/goal pair is only used if
-both ends are in the same connected region of the grid.
+both ends are in the same connected region of the grid. path_length gives the
+driving distance through the maze, which the supervisor uses for timeouts.
 """
 from collections import deque
+import heapq
 from dataclasses import dataclass
 import math
 import random
@@ -86,6 +88,33 @@ class FreeSpace:
         region_a = self.region.get(self.cell(a))
         return region_a is not None and region_a == self.region.get(self.cell(b))
 
+    def path_length(self, a, b):
+        """Shortest driving distance (m) between two points, or None if there's no path."""
+        start, goal = self.cell(a), self.cell(b)
+        if start not in self.passable or goal not in self.passable:
+            return None
+        diagonal = math.sqrt(2) * self.resolution
+        best = {start: 0.0}
+        queue = [(0.0, start)]
+        while queue:
+            cost, (i, j) = heapq.heappop(queue)
+            if (i, j) == goal:
+                return cost
+            if cost > best[(i, j)]:
+                continue
+            for di in (-1, 0, 1):
+                for dj in (-1, 0, 1):
+                    neighbor = (i + di, j + dj)
+                    if neighbor == (i, j) or neighbor not in self.passable:
+                        continue
+                    if di and dj and ((i + di, j) not in self.passable or (i, j + dj) not in self.passable):
+                        continue
+                    step = diagonal if di and dj else self.resolution
+                    if cost + step < best.get(neighbor, math.inf):
+                        best[neighbor] = cost + step
+                        heapq.heappush(queue, (cost + step, neighbor))
+        return None
+
 
 class StartGoalSampler:
     """Same seed gives the same sequence of pairs, so every controller sees the same episodes."""
@@ -111,5 +140,6 @@ class StartGoalSampler:
                 "start": [round(start[0], 3), round(start[1], 3)],
                 "yaw": round(yaw, 3),
                 "goal": [round(goal[0], 3), round(goal[1], 3)],
+                "path_length": round(self.space.path_length(start, goal), 3),
             }
         raise RuntimeError(f"no reachable start/goal pair at least {self.min_distance} m apart")
