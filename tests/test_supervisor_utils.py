@@ -1,0 +1,42 @@
+import json
+import math
+import unittest
+
+from supervisor_utils import decode_message, encode_message, yaw_from_orientation
+
+
+def rotation_z(angle):
+    c, s = math.cos(angle), math.sin(angle)
+    return [c, -s, 0, s, c, 0, 0, 0, 1]
+
+
+class TestMessages(unittest.TestCase):
+    def test_round_trip(self):
+        message = {"type": "reset", "goal": [3.0, -3.08]}
+        self.assertEqual(decode_message(encode_message(message)), message)
+
+    def test_bytes(self):
+        raw = json.dumps({"type": "status", "action": 2}).encode()
+        self.assertEqual(decode_message(raw)["action"], 2)
+
+    def test_bad_messages(self):
+        for raw in ("not json", "[1, 2]", '{"x": 1}', '{"type": 5}', b"\xff\xfe", None):
+            self.assertIsNone(decode_message(raw))
+
+    def test_encode_needs_type(self):
+        with self.assertRaises(ValueError):
+            encode_message({"goal": [0, 0]})
+
+
+class TestYaw(unittest.TestCase):
+    def test_yaw(self):
+        for angle in (0.0, math.pi / 2, -math.pi / 2, 3.0, -3.0):
+            self.assertAlmostEqual(yaw_from_orientation(rotation_z(angle)), angle)
+
+    def test_wrong_size(self):
+        with self.assertRaises(ValueError):
+            yaw_from_orientation([1, 0, 0])
+
+
+if __name__ == "__main__":
+    unittest.main()

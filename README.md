@@ -36,6 +36,8 @@ Can a learned rule set achieve higher goal-reaching success and fewer collisions
 
 Details: [docs/navigation.md](docs/navigation.md).
 
+Supervisor setup: [docs/simulation.md](docs/simulation.md).
+
 ## Tests
 ```
 python3 -m unittest discover -s tests
