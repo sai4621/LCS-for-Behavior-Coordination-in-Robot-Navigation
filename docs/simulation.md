@@ -50,6 +50,14 @@ SUP_STARTS=random SUP_SEED=1 SUP_EPISODES=5 webots --batch --mode=fast --no-rend
 | `timeout_factor` | `2.0` | episode timeout = factor x shortest path / cruise speed |
 | `min_timeout` | `30` | shortest timeout an episode gets (s) |
 
+## Collisions
+
+The supervisor tracks the robot's contact points (including its wheels and LiDAR) every timestep. A contact more than 5 mm above the floor means the robot touched a wall or box, so it sends `{"type": "reward", "done": true, "outcome": "collision"}` and the controller ends the episode with its usual collision reward. Contacts in the first 0.1 s after a reset are ignored, so the old pose can't trigger one.
+
+Both worlds set `collision=supervisor` on the robot, which turns off the controller's LiDAR guess (a reading under 0.13 m). The LiDAR can't see anything closer than 0.12 m, so the guess both missed real contacts and flagged close passes: in one test it ended an episode as a collision with no contact at all, and the same episode reached the goal once the supervisor decided.
+
+The goal pad in Maze A is now 0.5 x 0.5 m (the size of the 0.25 m goal radius), 5 mm tall, and has no bounding object. Before, it was a solid 1 m box 5 cm tall that the robot couldn't climb, so it stopped at the edge about 0.55 m from the goal and could never finish an episode.
+
 Don't commit the `hidden ...` lines Webots adds to the TurtleBot when you save a world. They store the physics state of the robot's parts by index, and adding the LiDAR shifted those indexes, so the saved state ended up on the IMU and its heading was wrong.
 
 Tests run without Webots:
