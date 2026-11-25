@@ -1,6 +1,7 @@
 """Helpers for the episode supervisor that don't need Webots."""
 import json
 import math
+import os
 
 ROBOT_DEF = "TURTLEBOT"
 GOAL_DEF = "GOAL"
@@ -36,3 +37,22 @@ def yaw_from_orientation(matrix):
     if len(matrix) != 9:
         raise ValueError("orientation must be a 3x3 matrix")
     return math.atan2(matrix[3], matrix[0])
+
+
+def parse_args(argv):
+    """episodes=N stops after N episodes (0 = keep going). SUP_EPISODES overrides it."""
+    cfg = {"episodes": "0"}
+    for arg in argv:
+        if "=" in arg:
+            key, value = arg.split("=", 1)
+            cfg[key.strip().lower()] = value.strip()
+    if os.environ.get("SUP_EPISODES"):
+        cfg["episodes"] = os.environ["SUP_EPISODES"]
+    episodes = int(cfg["episodes"])
+    if episodes < 0:
+        raise ValueError("episodes must be 0 or more")
+    return {"episodes": episodes}
+
+
+def yaw_to_rotation(yaw):
+    return [0.0, 0.0, 1.0, float(yaw)]
