@@ -7,6 +7,8 @@ ROBOT_DEF = "TURTLEBOT"
 GOAL_DEF = "GOAL"
 TO_ROBOT_CHANNEL = 1
 FROM_ROBOT_CHANNEL = 2
+FLOOR_HEIGHT = 0.0
+CONTACT_TOLERANCE = 0.005
 
 
 def encode_message(message):
@@ -74,3 +76,8 @@ def yaw_to_rotation(yaw):
 
 def episode_timeout(path_length, speed, factor, minimum):
     return round(max(minimum, factor * path_length / speed), 1)
+
+
+def obstacle_contacts(points, floor_height=FLOOR_HEIGHT, tolerance=CONTACT_TOLERANCE):
+    """Contact points that aren't the wheels or caster touching the floor."""
+    return [point for point in points if point[2] > floor_height + tolerance]
