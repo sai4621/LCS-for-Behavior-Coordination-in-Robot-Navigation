@@ -1,71 +1,389 @@
+"""Main TurtleBot3 navigation controller (handwritten baseline or XCS).
+
+Configure through the robot's ``controllerArgs`` in the .wbt file (or the
+environment variables NAV_MODE / NAV_GOAL / ... which take precedence):
+
+    mode=baseline | xcs_train | xcs_eval | force:<0..3>
+    goal=<x>,<y>          goal position in world metres  (default 3.0,-3.08 = Maze A pad)
+    model=<path>          XCS population file (default models/xcs_population.json)
+    timeout=<seconds>     local episode timeout          (default 120)
+    supervisor=0|1        1 = episodes/rewards come from the Supervisor (no local termination)
+    log=<path>            episode CSV                    (default logs/episodes.csv)
+
+Every timestep: read LiDAR/GPS/IMU -> Observation -> run the active behavior.
+Every DECISION_INTERVAL (0.5 s): choose a behavior (baseline or XCS) and, in
+xcs_train, apply one XCS update for the previous decision.
+
+Supervisor message protocol (JSON strings; robot Receiver channel 1, Emitter channel 2):
+  in : {"type": "reset", "goal": [x, y]}        start a new episode (goal optional)
+       {"type": "reward", "reward": r, "done": bool, "outcome": "goal|collision|timeout"}
+  out: {"type": "status", "t", "action", "state", "goal_distance", "min_range"}  every decision
+       {"type": "episode_end", "outcome", "time", ...}                          locally detected end
+"""
+
+import csv
+import json
 import math
-from controller import Robot
+import os
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from controller import Robot  # noqa: E402  (Webots module)
+
+import behaviors  # noqa: E402
+import sensors  # noqa: E402
+from baseline import Baseline  # noqa: E402
+from xcs import ACTIONS, XCS  # noqa: E402
+
+DECISION_INTERVAL = 0.5     # s, shared team agreement
+GOAL_REACHED_DIST = 0.25    # m, local fallback goal check
+COLLISION_DIST = 0.13       # m, LiDAR reading this close = collision (Burger radius ~0.09 m + margin)
+STATE_LENGTH = 15
 
 
-robot = Robot()
+# ---------------------------------------------------------------- configuration
+def parse_args(argv):
+    cfg = {
+        "mode": "baseline",
+        "goal": "3.0,-3.08",
+        "model": str(ROOT / "models" / "xcs_population.json"),
+        "timeout": "120",
+        "supervisor": "0",
+        "log": str(ROOT / "logs" / "episodes.csv"),
+        "seed": "42",
+    }
+    for arg in argv:
+        if "=" in arg:
+            key, value = arg.split("=", 1)
+            cfg[key.strip().lower()] = value.strip()
+    for key in list(cfg):
+        env = os.environ.get("NAV_" + key.upper())
+        if env:
+            cfg[key] = env
+    goal = tuple(float(v) for v in cfg["goal"].split(","))
+    if len(goal) != 2:
+        raise ValueError("goal must be 'x,y'")
+    mode = cfg["mode"]
+    forced = None
+    if mode.startswith("force:"):
+        forced = int(mode.split(":", 1)[1])
+        behaviors.command(forced, sensors.Observation([9] * 5, 0.0, 9.0))  # validates the ID
+    elif mode not in ("baseline", "xcs_train", "xcs_eval"):
+        raise ValueError(f"unknown mode {mode!r}")
+    return {
+        "mode": mode,
+        "forced": forced,
+        "goal": goal,
+        "model": Path(cfg["model"]),
+        "timeout": float(cfg["timeout"]),
+        "supervisor": cfg["supervisor"] in ("1", "true", "yes"),
+        "log": Path(cfg["log"]),
+        "seed": int(cfg["seed"]),
+    }
 
-timestep = int(robot.getBasicTimeStep())
 
-lidar = robot.getDevice("LDS-01")
-lidar.enable(timestep)
-next_print = robot.getTime() + 0.5
-    
+def provisional_reward(prev_goal_distance, obs, outcome):
+    """PLACEHOLDER reward until the shared reward function (Abhiram + Aaryan) lands.
 
-left_motor = robot.getDevice("left wheel motor")
-right_motor = robot.getDevice("right wheel motor")
-
-left_motor.setPosition(float("inf"))
-right_motor.setPosition(float("inf"))
-
-left_motor.setVelocity(0.0)
-right_motor.setVelocity(0.0)
-
-
-while robot.step(timestep) != -1:
-
-    ranges = lidar.getRangeImage()
-    count = len(ranges)
-    sector_size = count // 12
+    Only used in xcs_train when no Supervisor reward message arrives.
+    """
+    if outcome == "goal":
+        return 100.0
+    if outcome == "collision":
+        return -100.0
+    if outcome == "timeout":
+        return -20.0
+    progress = prev_goal_distance - obs.goal_distance       # m toward the goal this decision
+    if not math.isfinite(progress):                         # no GPS / first step
+        progress = 0.0
+    reward = 10.0 * progress - 0.1
+    if obs.stuck:
+        reward -= 1.0
+    return reward
 
 
-    front_start = 5 * sector_size
-    front_end = 7 * sector_size
+# ---------------------------------------------------------------- controller
+class NavigationController:
+    def __init__(self, robot, cfg):
+        self.robot = robot
+        self.cfg = cfg
+        self.timestep = int(robot.getBasicTimeStep())
+        self.goal = cfg["goal"]
 
-    front_ranges = [
-        d for d in ranges[front_start:front_end]
-        if math.isfinite(d)
-        and lidar.getMinRange() <= d < lidar.getMaxRange()
-    ]
+        self.lidar = robot.getDevice("LDS-01")
+        self.lidar.enable(self.timestep)
+        self.gps = self._optional_device("gps")
+        self.imu = self._optional_device("inertial unit")
+        self.receiver = self._optional_device("receiver")
+        self.emitter = self._optional_device("emitter")
+        if self.receiver is not None:
+            self.receiver.enable(self.timestep)
 
-    front_distance = (
-        min(front_ranges) if front_ranges else float("inf")
-    )
+        self.left_motor = robot.getDevice("left wheel motor")
+        self.right_motor = robot.getDevice("right wheel motor")
+        for motor in (self.left_motor, self.right_motor):
+            motor.setPosition(float("inf"))
+            motor.setVelocity(0.0)
 
-    safety_distance = 0.35
+        self.baseline = Baseline()
+        self.agent = None
+        if cfg["mode"] in ("xcs_train", "xcs_eval"):
+            self.agent = self._load_agent()
 
-    if front_distance < safety_distance:
-        left_motor.setVelocity(1.0)
-        right_motor.setVelocity(-1.0)
-        action = "TURNING"
-    else:
-        left_motor.setVelocity(2.0)
-        right_motor.setVelocity(2.0)
-        action = "MOVING FORWARD"
+        self.stuck_detector = sensors.StuckDetector()
+        self.calibration_printed = False
+        self.episode_index = 0
+        self.running = False
+        self.start_episode()
 
-    if robot.getTime() >= next_print:
-        all_valid = [
-            d for d in ranges
-            if math.isfinite(d)
-            and lidar.getMinRange() <= d < lidar.getMaxRange()
-        ]
-    
-        nearest_anywhere = min(all_valid) if all_valid else float("inf")
-    
-        print(
-            f"Front: {front_distance:.2f} m | "
-            f"Anywhere: {nearest_anywhere:.2f} m | "
-            f"Action: {action}",
-            flush=True
-        )
-    
-        next_print = robot.getTime() + 0.5
+    # ----------------------------------------------------------- helpers
+    def _optional_device(self, name):
+        try:
+            device = self.robot.getDevice(name)
+        except Exception:  # older Webots versions raise instead of returning None
+            device = None
+        if device is None:
+            print(f"[nav] WARNING: device '{name}' not found", flush=True)
+        elif hasattr(device, "enable") and name not in ("receiver", "emitter"):
+            device.enable(self.timestep)
+        return device
+
+    def _load_agent(self):
+        path = self.cfg["model"]
+        if path.exists():
+            print(f"[nav] loading XCS population from {path}", flush=True)
+            return XCS.load(path, seed=self.cfg["seed"])
+        if self.cfg["mode"] == "xcs_eval":
+            raise FileNotFoundError(f"xcs_eval needs a trained population at {path}")
+        print("[nav] starting a new XCS population", flush=True)
+        return XCS(STATE_LENGTH, seed=self.cfg["seed"])
+
+    def _save_agent(self):
+        if self.agent is not None and self.cfg["mode"] == "xcs_train":
+            self.cfg["model"].parent.mkdir(parents=True, exist_ok=True)
+            self.agent.save(self.cfg["model"])
+
+    def _pose(self):
+        if self.gps is None or self.imu is None:
+            return None
+        x, y = self.gps.getValues()[:2]
+        yaw = self.imu.getRollPitchYaw()[2]
+        if not all(math.isfinite(v) for v in (x, y, yaw)):
+            return None
+        return (x, y), yaw
+
+    def _send(self, message):
+        if self.emitter is not None:
+            self.emitter.send(json.dumps(message))
+
+    # ----------------------------------------------------------- episodes
+    def start_episode(self, goal=None):
+        if goal is not None:
+            self.goal = (float(goal[0]), float(goal[1]))
+        self.episode_index += 1
+        self.running = True
+        self.start_time = self.robot.getTime()
+        self.next_decision = self.start_time
+        self.action = behaviors.GO_TO_GOAL
+        self.baseline.reset()
+        self.stuck_detector.reset()
+        self.prev_state = None
+        self.prev_action = None
+        self.prev_goal_distance = None
+        self.pending_reward = 0.0
+        self.pending_done = False
+        self.pending_outcome = None
+        self.reward_received = False
+        self.total_reward = 0.0
+        self.decisions = 0
+        self.switches = 0
+        self.behavior_counts = [0] * len(ACTIONS)
+        self.path_length = 0.0
+        self.last_xy = None
+        self.last_obs = None
+        print(f"[nav] episode {self.episode_index} start | mode={self.cfg['mode']} goal={self.goal}", flush=True)
+
+    def end_episode(self, outcome, obs):
+        self.running = False
+        self.stop_motors()
+        duration = self.robot.getTime() - self.start_time
+        row = {
+            "wall_time": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "mode": self.cfg["mode"],
+            "episode": self.episode_index,
+            "goal_x": self.goal[0],
+            "goal_y": self.goal[1],
+            "outcome": outcome,
+            "sim_time": round(duration, 2),
+            "decisions": self.decisions,
+            "behavior_switches": self.switches,
+            "path_length": round(self.path_length, 3),
+            "final_goal_distance": round(obs.goal_distance, 3) if obs else "",
+            "total_reward": round(self.total_reward, 3),
+            **{f"n_{name}": count for name, count in zip(ACTIONS, self.behavior_counts)},
+        }
+        self._append_log(row)
+        self._save_agent()
+        self._send({"type": "episode_end", **row})
+        print(f"[nav] episode {self.episode_index} end | {outcome} after {duration:.1f}s, "
+              f"path {self.path_length:.2f} m, reward {self.total_reward:.1f}", flush=True)
+
+    def _append_log(self, row):
+        path = self.cfg["log"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        new_file = not path.exists()
+        with path.open("a", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(row))
+            if new_file:
+                writer.writeheader()
+            writer.writerow(row)
+
+    def stop_motors(self):
+        self.left_motor.setVelocity(0.0)
+        self.right_motor.setVelocity(0.0)
+
+    # ----------------------------------------------------------- messages
+    def handle_messages(self):
+        if self.receiver is None:
+            return
+        while self.receiver.getQueueLength() > 0:
+            raw = self.receiver.getString() if hasattr(self.receiver, "getString") else self.receiver.getData()
+            self.receiver.nextPacket()
+            try:
+                message = json.loads(raw if isinstance(raw, str) else raw.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                print(f"[nav] ignoring malformed message: {raw!r}", flush=True)
+                continue
+            kind = message.get("type")
+            if kind == "reset":
+                if self.running and self.last_obs is not None:
+                    self.end_episode("reset", self.last_obs)
+                self.start_episode(message.get("goal"))
+            elif kind == "reward":
+                self.pending_reward += float(message.get("reward", 0.0))
+                self.pending_done = self.pending_done or bool(message.get("done", False))
+                self.pending_outcome = message.get("outcome") or self.pending_outcome
+                self.reward_received = True
+
+    # ----------------------------------------------------------- sensing
+    def observe(self, t):
+        ranges = self.lidar.getRangeImage()
+        fov = self.lidar.getFov()
+        min_r, max_r = self.lidar.getMinRange(), self.lidar.getMaxRange()
+        sectors_m = sensors.lidar_sectors(ranges, fov, min_r, max_r)
+        nearest, nearest_angle = sensors.nearest_reading(ranges, fov, min_r, max_r)
+
+        pose = self._pose()
+        xy = None
+        if pose is None:
+            bearing, distance = 0.0, math.inf
+        else:
+            xy, yaw = pose
+            bearing = sensors.goal_bearing(xy, yaw, self.goal)
+            distance = sensors.goal_distance(xy, self.goal)
+            if self.last_xy is not None:
+                self.path_length += math.dist(xy, self.last_xy)
+            self.last_xy = xy
+
+        stuck = self.stuck_detector.update(t, distance) if math.isfinite(distance) else False
+        obs = sensors.Observation(sectors_m, bearing, distance, stuck, self.action, nearest, xy)
+
+        if not self.calibration_printed:
+            self.calibration_printed = True
+            print(f"[nav] LiDAR: {len(ranges)} beams, fov {math.degrees(fov):.0f} deg, "
+                  f"range [{min_r:.2f}, {max_r:.2f}] m. Check: place a box on the robot's LEFT; "
+                  f"'nearest' should report a positive angle and L should drop.", flush=True)
+        self.nearest_angle = nearest_angle
+        self.last_obs = obs
+        return obs
+
+    def local_outcome(self, obs, t):
+        if self.cfg["supervisor"]:
+            return None
+        if obs.goal_distance <= GOAL_REACHED_DIST:
+            return "goal"
+        if obs.min_range < COLLISION_DIST:
+            return "collision"
+        if t - self.start_time >= self.cfg["timeout"]:
+            return "timeout"
+        return None
+
+    # ----------------------------------------------------------- decisions
+    def choose_action(self, obs, state):
+        mode = self.cfg["mode"]
+        if self.cfg["forced"] is not None:
+            return self.cfg["forced"]
+        if mode == "baseline":
+            return self.baseline.select_action(obs)
+        return self.agent.select_action(state, explore=(mode == "xcs_train"))
+
+    def learn(self, obs, state, outcome):
+        """One XCS update for the previous decision (xcs_train only)."""
+        done = outcome is not None
+        if self.reward_received:
+            reward = self.pending_reward
+        else:
+            reward = provisional_reward(self.prev_goal_distance, obs, outcome)
+        self.total_reward += reward
+        if self.agent is not None and self.cfg["mode"] == "xcs_train" and self.prev_state is not None:
+            self.agent.update(self.prev_state, self.prev_action, reward, None if done else state, done)
+        self.pending_reward = 0.0
+        self.reward_received = False
+
+    def decide(self, obs, t, outcome):
+        state = obs.encode()
+        if self.prev_state is not None:
+            self.learn(obs, state, outcome)
+        if outcome is not None:
+            self.end_episode(outcome, obs)
+            return
+        action = self.choose_action(obs, state)
+        if action != self.action:
+            self.switches += 1
+        self.action = action
+        self.behavior_counts[action] += 1
+        self.decisions += 1
+        self.prev_state, self.prev_action = state, action
+        self.prev_goal_distance = obs.goal_distance
+        self._send({"type": "status", "t": round(t, 3), "action": action, "state": state,
+                    "goal_distance": obs.goal_distance, "min_range": obs.min_range})
+        print(f"[nav] t={t:6.1f} F={obs.front:.2f} FL={obs.front_left:.2f} FR={obs.front_right:.2f} "
+              f"L={obs.left:.2f} R={obs.right:.2f} | goal {obs.goal_distance:.2f} m "
+              f"@ {math.degrees(obs.goal_bearing):+4.0f} deg | nearest {obs.min_range:.2f} m "
+              f"@ {math.degrees(self.nearest_angle):+4.0f} deg | stuck={int(obs.stuck)} "
+              f"| {state} -> {ACTIONS[action]}", flush=True)
+
+    def run(self):
+        while self.robot.step(self.timestep) != -1:
+            self.handle_messages()
+            if not self.running:
+                continue
+            t = self.robot.getTime()
+            obs = self.observe(t)
+            outcome = self.local_outcome(obs, t)
+            if self.pending_done:
+                outcome = self.pending_outcome or "done"
+                self.pending_done = False
+            if outcome is not None or t >= self.next_decision:
+                self.next_decision = t + DECISION_INTERVAL
+                self.decide(obs, t, outcome)
+                if not self.running:
+                    continue
+            left, right = behaviors.step(self.action, obs)
+            self.left_motor.setVelocity(left)
+            self.right_motor.setVelocity(right)
+        self._save_agent()
+
+
+def main():
+    cfg = parse_args(sys.argv[1:])
+    NavigationController(Robot(), cfg).run()
+
+
+if __name__ == "__main__":
+    main()
