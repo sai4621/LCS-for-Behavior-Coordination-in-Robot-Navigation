@@ -89,6 +89,35 @@ python3 run_experiments.py baseline xcs_eval --episodes 50 --out results/eval
 
 The same seed gives exactly the same results run to run (checked by running the baseline twice and comparing the CSVs). Each episode does depend a little on the ones before it, because the LiDAR turret and wheel joints keep their state across resets, so compare modes over the same number of episodes from the same seed.
 
+## Evaluation
+
+`evaluate.py` turns the runner's CSVs into numbers and graphs for the report:
+
+```
+python3 evaluate.py results/eval --train results/train/xcs_train.csv --out results/report
+```
+
+It takes CSV files or folders of them, one mode per file, and gives for each mode:
+
+- goal, collision and timeout rates with a 95% Wilson interval (it stays sensible at 0% and 100%, unlike the usual normal one)
+- mean ± std of total reward and behavior switches, and of time and path length for episodes that reached the goal
+- how often each behavior was chosen
+
+It also compares every pair of modes on the episodes they share (same episode number and goal, so the same seed): how many both solved, only one solved, or neither, with an exact McNemar test on success. Pairing like this is a lot more sensitive than comparing two rates, because both controllers face exactly the same episodes.
+
+It writes to `--out`:
+
+| File | |
+|---|---|
+| `summary.md` | the table and the comparisons, ready to paste into the report |
+| `summary.csv` | the same numbers as plain values |
+| `outcomes.png` | outcome rates per mode, with the CI on the goal rate |
+| `behaviors.png` | share of decisions per behavior per mode |
+| `goal_times.png` | time to goal for successful episodes |
+| `learning_curve.png` | rolling goal and collision rate and reward over training (`--train`, window `--window`, default 20) |
+
+The graphs need matplotlib (`pip install matplotlib`). `--no-plots` skips them.
+
 ## Reward
 
 `reward.py` is the one reward function for XCS training. The baseline gets scored with it too, so `total_reward` in the logs is comparable between them. Per 0.5 s decision:
