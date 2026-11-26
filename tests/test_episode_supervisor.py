@@ -300,6 +300,79 @@ class TestMap(unittest.TestCase):
             episode_supervisor.EpisodeSupervisor(fake, starts="random")
 
 
+class TestGoalAndTimeout(unittest.TestCase):
+    def setUp(self):
+        self.sup, self.fake = make()
+        self.robot = self.fake.nodes["TURTLEBOT"]
+        self.fake.time = 5.0
+
+    def move_robot(self, x, y):
+        self.robot.fields["translation"].value = [x, y, 0.01]
+
+    def test_goal_reached(self):
+        self.move_robot(3.1, -2.9)
+        self.assertTrue(self.sup.check_goal())
+        self.assertEqual(sent(self.fake)[-1], {"type": "reward", "done": True, "outcome": "goal"})
+        self.assertEqual(self.sup.outcomes["goal"], 1)
+
+    def test_goal_not_reached(self):
+        self.move_robot(3.0, -2.7)
+        self.assertFalse(self.sup.check_goal())
+
+    def test_goal_reported_once(self):
+        self.move_robot(3.0, -3.08)
+        self.sup.check_goal()
+        self.assertFalse(self.sup.check_goal())
+
+    def test_goal_follows_reset(self):
+        self.sup.reset_episode((0.0, 0.0), 0.0, (1.0, 1.0), timeout=50.0)
+        self.fake.time += 1.0
+        self.move_robot(1.1, 1.0)
+        self.assertTrue(self.sup.check_goal())
+
+    def test_no_goal_until_robot_says(self):
+        sup, fake = make(goal=False)
+        fake.time = 5.0
+        fake.nodes["TURTLEBOT"].fields["translation"].value = [0.35, 0.35, 0.01]
+        self.assertFalse(sup.check_goal())
+        sup.handle({"type": "episode_start", "episode": 1, "goal": [0.35, 0.35], "timeout": 120})
+        self.assertTrue(sup.check_goal())
+
+    def test_robot_goal_doesnt_override_supervisor(self):
+        self.sup.handle({"type": "episode_start", "episode": 1, "goal": [0.0, 0.0], "timeout": 120})
+        self.assertEqual(self.sup.goal, (3.0, -3.08))
+
+    def test_timeout_from_robot(self):
+        self.sup.handle({"type": "episode_start", "episode": 1, "goal": [3.0, -3.08], "timeout": 120})
+        self.fake.time = 119.0
+        self.assertFalse(self.sup.check_timeout())
+        self.fake.time = 120.0
+        self.assertTrue(self.sup.check_timeout())
+        self.assertEqual(sent(self.fake)[-1]["outcome"], "timeout")
+
+    def test_timeout_from_reset(self):
+        self.sup.reset_episode((0.0, 0.0), 0.0, (1.0, 1.0), timeout=30.0)
+        self.fake.time += 29.0
+        self.assertFalse(self.sup.check_timeout())
+        self.fake.time += 1.0
+        self.assertTrue(self.sup.check_timeout())
+
+    def test_nothing_after_episode_over(self):
+        self.sup.handle({"type": "episode_start", "episode": 1, "goal": [3.0, -3.08], "timeout": 1})
+        self.sup.check_timeout()
+        self.move_robot(3.0, -3.08)
+        self.assertFalse(self.sup.check_goal())
+
+    def test_summary_counts(self):
+        sup, fake = make(episodes=1)
+        fake.time = 5.0
+        fake.nodes["TURTLEBOT"].fields["translation"].value = [3.0, -3.08, 0.01]
+        sup.check_goal()
+        sup.handle(end_message(1))
+        self.assertTrue(sup.finished)
+        self.assertEqual(sup.outcomes, {"goal": 1, "collision": 0, "timeout": 0})
+
+
 class TestCollisions(unittest.TestCase):
     def setUp(self):
         self.sup, self.fake = make()
@@ -318,7 +391,7 @@ class TestCollisions(unittest.TestCase):
         self.robot.contacts = [(0.1, 0.2, 0.0), (0.3, 0.2, 0.04)]
         self.assertTrue(self.sup.check_collision())
         self.assertEqual(sent(self.fake)[-1], {"type": "reward", "done": True, "outcome": "collision"})
-        self.assertEqual(self.sup.collisions, 1)
+        self.assertEqual(self.sup.outcomes["collision"], 1)
 
     def test_reported_once(self):
         self.robot.contacts = [(0.3, 0.2, 0.04)]

@@ -22,7 +22,8 @@ Supervisor message protocol (JSON strings; robot Receiver channel 1, Emitter cha
        {"type": "reward", "reward": r, "done": bool, "outcome": "goal|collision|timeout"}
                                                      (no "reward" key = end the episode, keep the local reward)
   out: {"type": "status", "t", "action", "state", "goal_distance", "min_range"}  every decision
-       {"type": "episode_end", "outcome", "time", ...}                          locally detected end
+       {"type": "episode_start", "episode", "goal", "timeout"}                  every new episode
+       {"type": "episode_end", "outcome", "time", ...}                          every finished episode
 """
 
 import csv
@@ -204,6 +205,8 @@ class NavigationController:
         self.last_xy = None
         self.last_obs = None
         self.update_path_distance()
+        self._send({"type": "episode_start", "episode": self.episode_index, "goal": list(self.goal),
+                    "timeout": self.timeout})
         print(f"[nav] episode {self.episode_index} start | mode={self.cfg['mode']} goal={self.goal} "
               f"timeout={self.timeout:g}s", flush=True)
 
