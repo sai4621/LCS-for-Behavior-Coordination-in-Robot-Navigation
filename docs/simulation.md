@@ -4,14 +4,26 @@ Owner: Aaryan.
 
 ## Episode supervisor
 
-`controllers/episode_supervisor/episode_supervisor.py` runs on a separate supervisor robot in each world. It can see and move everything, so it will handle resets, collisions, rewards and ending episodes. Right now it finds the robot and goal pad, sends the robot the maze layout, listens to the robot's messages, ends episodes on collisions, and resets the robot after each episode. Helpers that don't need Webots are in `supervisor_utils.py`.
+`controllers/episode_supervisor/episode_supervisor.py` runs on a separate supervisor robot in each world. It can see and move everything, so it decides when every episode ends (goal, collision or timeout), resets the robot, and sends the robot the maze layout for the reward. Helpers that don't need Webots are in `supervisor_utils.py`.
 
 World setup:
 - The TurtleBot is `DEF TURTLEBOT` (required).
 - The Maze A goal pad is `DEF GOAL`. `navigation_arena.wbt` doesn't have one.
 - The supervisor node is at the bottom of each world file. Its emitter is on channel 1 (robot receiver) and its receiver is on channel 2 (robot emitter), using the message format in [navigation.md](navigation.md).
 
-The robot still ends its own episodes (`supervisor=0`) until the supervisor sends `done`.
+## Ending episodes
+
+Both worlds set `supervisor=1` on the robot, so the robot never ends an episode on its own. The supervisor checks every timestep, using the robot's true pose from Webots:
+
+- **collision**: see [Collisions](#collisions)
+- **goal**: robot centre within 0.25 m of the goal
+- **timeout**: the episode's timeout has passed since the reset
+
+It sends `{"type": "reward", "done": true, "outcome": ...}`. The robot gives the matching reward from `reward.py`, logs the episode and sends `episode_end`, and the supervisor then resets for the next one. Nothing is checked in the first 0.1 s after a reset.
+
+The supervisor uses the goal and timeout it put in the last `reset`. When it didn't set one (the first episode, or a world with no goal pad like `navigation_arena.wbt`), it uses the goal and timeout the robot reports in its `episode_start` message, which come from the robot's own `goal` and `timeout` args.
+
+When `episodes=N` is set, the supervisor prints a summary when it stops, e.g. `[sup] done after 5 episodes: 3 goal, 0 collision, 2 timeout`.
 
 ## Resets
 
@@ -52,7 +64,7 @@ SUP_STARTS=random SUP_SEED=1 SUP_EPISODES=5 webots --batch --mode=fast --no-rend
 
 ## Collisions
 
-The supervisor tracks the robot's contact points (including its wheels and LiDAR) every timestep. A contact more than 5 mm above the floor means the robot touched a wall or box, so it sends `{"type": "reward", "done": true, "outcome": "collision"}` and the controller ends the episode with its usual collision reward. Contacts in the first 0.1 s after a reset are ignored, so the old pose can't trigger one.
+The supervisor tracks the robot's contact points (including its wheels and LiDAR) every timestep. A contact more than 5 mm above the floor means the robot touched a wall or box, so it ends the episode as a collision. Contacts in the first 0.1 s after a reset are ignored, so the old pose can't trigger one.
 
 Both worlds set `collision=supervisor` on the robot, which turns off the controller's LiDAR guess (a reading under 0.13 m). The LiDAR can't see anything closer than 0.12 m, so the guess both missed real contacts and flagged close passes: in one test it ended an episode as a collision with no contact at all, and the same episode reached the goal once the supervisor decided.
 
