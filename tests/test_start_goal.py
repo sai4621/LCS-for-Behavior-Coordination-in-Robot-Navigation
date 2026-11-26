@@ -47,6 +47,26 @@ class TestFreeSpace(unittest.TestCase):
         self.assertFalse(space.connected((0.0, 0.0), (1.0, 0.0)))
 
 
+class TestMapMessage(unittest.TestCase):
+    def test_round_trip(self):
+        space = FreeSpace((4.0, 4.0), [Box(0.5, 0.0, 0.3, 0.15, 2.0)], arena_center=(1.0, 0.0))
+        copy = FreeSpace.from_message(space.to_message())
+        self.assertEqual(copy.passable, space.passable)
+
+
+class TestDistanceField(unittest.TestCase):
+    def test_goal_is_zero(self):
+        space = FreeSpace((4.0, 4.0), [])
+        field = space.distance_field((1.0, 1.0))
+        self.assertEqual(field[space.cell((1.0, 1.0))], 0.0)
+
+    def test_only_reachable_cells(self):
+        space = split_arena()
+        field = space.distance_field((1.0, 0.0))
+        self.assertIn(space.cell((1.0, 1.5)), field)
+        self.assertNotIn(space.cell((-1.0, 0.0)), field)
+
+
 class TestPathLength(unittest.TestCase):
     def test_straight_line(self):
         space = FreeSpace((4.0, 4.0), [])

@@ -127,6 +127,7 @@ Options go in `controllerArgs` in the `.wbt` file (or environment variables `NAV
 | `log` | episode CSV | `logs/episodes.csv` |
 | `seed` | XCS RNG seed | `42` |
 | `collision` | `lidar` (LiDAR reading < 0.13 m) or `supervisor` (the Supervisor's contact check) | `lidar` |
+| `progress` | `path` (progress along the shortest path, needs the Supervisor's map) or `straight` | `path` |
 
 Each timestep:
 1. Sense and build the `Observation`.
@@ -146,14 +147,8 @@ CSV columns: `wall_time, mode, episode, goal_x, goal_y, outcome, sim_time, decis
 behavior_switches, path_length, final_goal_distance, total_reward, n_GO_TO_GOAL,
 n_AVOID_OBSTACLE, n_FOLLOW_LEFT_WALL, n_FOLLOW_RIGHT_WALL`.
 
-`provisional_reward()` is a **placeholder** until the shared reward function exists:
-
-| Event | Reward |
-|---|---|
-| Goal | +100 |
-| Collision | −100 |
-| Timeout | −20 |
-| Otherwise | 10·(progress toward goal in m) − 0.1, and −1 more when stuck |
+Rewards come from the shared `reward.py` (see [simulation.md](simulation.md#reward)). The
+baseline is scored with the same function, so `total_reward` compares the two.
 
 ### Supervisor message protocol (for Aaryan)
 
@@ -163,6 +158,8 @@ channel 2.
 **Supervisor → robot:**
 - `{"type": "reset", "goal": [x, y], "timeout": s}`: start a new episode (goal and timeout optional; timeout falls back to the `timeout` arg). The
   Supervisor moves the robot itself; the controller clears all episode state.
+- `{"type": "map", "arena_size", "arena_center", "boxes"}`: the maze layout, sent once at startup.
+  The controller uses it for path progress in the reward.
 - `{"type": "reward", "reward": r, "done": false, "outcome": null}`: added to the
   reward for the current decision. `done: true` ends the episode, and `outcome` is
   logged.

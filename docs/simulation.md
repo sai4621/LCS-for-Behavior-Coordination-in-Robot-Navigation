@@ -4,7 +4,7 @@ Owner: Aaryan.
 
 ## Episode supervisor
 
-`controllers/episode_supervisor/episode_supervisor.py` runs on a separate supervisor robot in each world. It can see and move everything, so it will handle resets, collisions, rewards and ending episodes. Right now it finds the robot and goal pad, listens to the robot's messages, and resets the robot after each episode. Helpers that don't need Webots are in `supervisor_utils.py`.
+`controllers/episode_supervisor/episode_supervisor.py` runs on a separate supervisor robot in each world. It can see and move everything, so it will handle resets, collisions, rewards and ending episodes. Right now it finds the robot and goal pad, sends the robot the maze layout, listens to the robot's messages, ends episodes on collisions, and resets the robot after each episode. Helpers that don't need Webots are in `supervisor_utils.py`.
 
 World setup:
 - The TurtleBot is `DEF TURTLEBOT` (required).
@@ -57,6 +57,27 @@ The supervisor tracks the robot's contact points (including its wheels and LiDAR
 Both worlds set `collision=supervisor` on the robot, which turns off the controller's LiDAR guess (a reading under 0.13 m). The LiDAR can't see anything closer than 0.12 m, so the guess both missed real contacts and flagged close passes: in one test it ended an episode as a collision with no contact at all, and the same episode reached the goal once the supervisor decided.
 
 The goal pad in Maze A is now 0.5 x 0.5 m (the size of the 0.25 m goal radius), 5 mm tall, and has no bounding object. Before, it was a solid 1 m box 5 cm tall that the robot couldn't climb, so it stopped at the edge about 0.55 m from the goal and could never finish an episode.
+
+## Reward
+
+`reward.py` is the one reward function for XCS training. The baseline gets scored with it too, so `total_reward` in the logs is comparable between them. Per 0.5 s decision:
+
+| Event | Reward |
+|---|---|
+| Goal | +100 |
+| Collision | −100 |
+| Timeout | −20 |
+| Otherwise | 10 x (progress toward the goal in m) − 0.1, and −1 more when stuck |
+
+Progress is measured along the shortest path through the maze, not in a straight line. With straight-line progress, driving into a wall that's between the robot and the goal scores well and following the wall around it scores badly, which is the opposite of what XCS needs to learn. Path progress rewards the detour.
+
+How it works:
+- At startup the supervisor sends `{"type": "map", ...}` with the arena and boxes. The robot builds the same 5 cm grid as the start/goal sampler.
+- At each new goal the robot fills a distance field (shortest path from every cell to the goal, about 0.05 s). A lookup takes the best nearby cell plus the straight bit to it, so the distance changes smoothly instead of in 5 cm steps.
+- Progress is capped at 0.2 m per decision so a bad reading can't give a huge reward. The robot can only drive about 0.09 m in 0.5 s.
+- `progress=straight` on the robot uses straight-line distance instead, and so does a world with no map. This is useful for comparing the two in the report.
+
+The progress term is potential-based shaping (the potential is the negative path distance), so it shouldn't change which policy is best, only how fast XCS finds it. Strictly, that guarantee needs the next state's potential discounted by gamma (0.95). We don't discount it, which works out the same as an extra per-step cost of 10 x (1 − gamma) x the remaining path distance, so being far from the goal costs a bit more.
 
 Don't commit the `hidden ...` lines Webots adds to the TurtleBot when you save a world. They store the physics state of the robot's parts by index, and adding the LiDAR shifted those indexes, so the saved state ended up on the IMU and its heading was wrong.
 
