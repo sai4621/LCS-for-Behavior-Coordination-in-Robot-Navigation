@@ -43,6 +43,7 @@ Train and evaluate headless (Webots R2025a must be installed):
 ```
 python3 run_experiments.py xcs_train --episodes 300 --seed 0 --out results/train
 python3 run_experiments.py baseline xcs_eval --episodes 50 --out results/eval
+python3 evaluate.py results/eval --train results/train/xcs_train.csv --out results/report
 ```
 Details: [docs/simulation.md](docs/simulation.md#batch-runs).
 
