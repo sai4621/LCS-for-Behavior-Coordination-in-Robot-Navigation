@@ -1,8 +1,9 @@
 """Supervisor controller that manages episodes from outside the robot.
 
-Finds the robot and goal pad, listens to the robot's messages, ends an episode
-when the robot touches a wall or box, and resets the robot whenever an episode
-ends, either to its start pose or to a random reachable start/goal pair.
+Finds the robot and goal pad, sends the robot the maze layout for the reward,
+listens to the robot's messages, ends an episode when the robot touches a wall
+or box, and resets the robot whenever an episode ends, either to its start pose
+or to a random reachable start/goal pair.
 """
 import math
 import sys
@@ -47,9 +48,12 @@ class EpisodeSupervisor:
         self.robot_height = self.robot_translation.getSFVec3f()[2]
         self.robot_node.enableContactPointsTracking(self.timestep, True)
         self.goal_translation = self.goal_node.getField("translation") if self.goal_node else None
+        self.space = self.free_space()
         self.sampler = None
         if starts == "random":
-            self.sampler = StartGoalSampler(self.free_space(), seed=seed, min_distance=min_distance)
+            if self.space is None:
+                raise RuntimeError("starts=random needs a RectangleArena in the world")
+            self.sampler = StartGoalSampler(self.space, seed=seed, min_distance=min_distance)
 
         self.last_status = None
         self.episodes_seen = 0
@@ -81,7 +85,7 @@ class EpisodeSupervisor:
                 size_x, size_y = node.getField("size").getSFVec3f()[:2]
                 boxes.append(Box(x, y, su.yaw_from_orientation(node.getOrientation()), size_x, size_y))
         if arena_size is None:
-            raise RuntimeError("starts=random needs a RectangleArena in the world")
+            return None
         print(f"[sup] free space: {arena_size[0]}x{arena_size[1]} m arena, {len(boxes)} boxes", flush=True)
         return FreeSpace(arena_size, boxes, arena_center)
 
@@ -176,6 +180,8 @@ class EpisodeSupervisor:
         (x, y), yaw = self.start_position, self.start_yaw
         print(f"[sup] robot at ({x:.2f}, {y:.2f}), heading {math.degrees(yaw):.0f} deg, "
               f"goal pad {self.goal_position()}", flush=True)
+        if self.space is not None:
+            self.send({"type": "map", **self.space.to_message()})
         if self.sampler is not None:
             self.next_episode()
         while self.supervisor.step(self.timestep) != -1:
