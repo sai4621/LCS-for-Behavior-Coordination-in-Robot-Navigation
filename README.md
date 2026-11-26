@@ -38,6 +38,14 @@ Details: [docs/navigation.md](docs/navigation.md).
 
 Supervisor setup: [docs/simulation.md](docs/simulation.md).
 
+## Batch Runs
+Train and evaluate headless (Webots R2025a must be installed):
+```
+python3 run_experiments.py xcs_train --episodes 300 --seed 0 --out results/train
+python3 run_experiments.py baseline xcs_eval --episodes 50 --out results/eval
+```
+Details: [docs/simulation.md](docs/simulation.md#batch-runs).
+
 ## Tests
 ```
 python3 -m unittest discover -s tests

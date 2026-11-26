@@ -61,6 +61,7 @@ SUP_STARTS=random SUP_SEED=1 SUP_EPISODES=5 webots --batch --mode=fast --no-rend
 | `min_distance` | `2.0` | minimum start-goal distance (m) |
 | `timeout_factor` | `2.0` | episode timeout = factor x shortest path / cruise speed |
 | `min_timeout` | `30` | shortest timeout an episode gets (s) |
+| `quit` | `0` | `1` = close Webots after the last episode instead of pausing |
 
 ## Collisions
 
@@ -69,6 +70,24 @@ The supervisor tracks the robot's contact points (including its wheels and LiDAR
 Both worlds set `collision=supervisor` on the robot, which turns off the controller's LiDAR guess (a reading under 0.13 m). The LiDAR can't see anything closer than 0.12 m, so the guess both missed real contacts and flagged close passes: in one test it ended an episode as a collision with no contact at all, and the same episode reached the goal once the supervisor decided.
 
 The goal pad in Maze A is now 0.5 x 0.5 m (the size of the 0.25 m goal radius), 5 mm tall, and has no bounding object. Before, it was a solid 1 m box 5 cm tall that the robot couldn't climb, so it stopped at the edge about 0.55 m from the goal and could never finish an episode.
+
+## Batch runs
+
+`run_experiments.py` runs whole batches of episodes headless and fast, one Webots run per mode, all on the same seeded start/goal pairs:
+
+```
+python3 run_experiments.py xcs_train --episodes 300 --seed 0 --out results/train
+python3 run_experiments.py baseline xcs_eval --episodes 50 --out results/eval
+```
+
+- Each mode writes `<out>/<mode>.csv` (one row per episode, the controller's log format) and `<out>/<mode>.log` (everything Webots printed), then prints success, collision and timeout rates, mean reward and mean time to goal.
+- Seeds 1000 and up are the evaluation set (the default seed is 1000). Train on seeds below 1000 so XCS is never evaluated on pairs it trained on.
+- `xcs_train` won't touch an existing `--model` unless you pass `--resume`, so a fresh training run can't accidentally continue an old one. `xcs_eval` needs a trained model.
+- It won't overwrite CSVs in `--out` unless you pass `--overwrite`.
+- `--gui` runs it in real time with the 3D view, for watching a batch.
+- Webots is found at `/Applications/Webots.app` on a Mac, on `PATH`, or from `WEBOTS=/path/to/webots`. Any other `NAV_` / `SUP_` variable you set (e.g. `SUP_MIN_DISTANCE=3`) is passed through.
+
+The same seed gives exactly the same results run to run (checked by running the baseline twice and comparing the CSVs). Each episode does depend a little on the ones before it, because the LiDAR turret and wheel joints keep their state across resets, so compare modes over the same number of episodes from the same seed.
 
 ## Reward
 

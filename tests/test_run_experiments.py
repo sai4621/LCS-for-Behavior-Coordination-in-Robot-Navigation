@@ -1,0 +1,101 @@
+import argparse
+import csv
+import tempfile
+import unittest
+from pathlib import Path
+
+import run_experiments as rx
+
+
+def row(outcome, reward=0.0, sim_time=10.0):
+    return {"outcome": outcome, "total_reward": str(reward), "sim_time": str(sim_time)}
+
+
+class TestCommand(unittest.TestCase):
+    def test_headless(self):
+        command = rx.webots_command("webots", "worlds/maze_01.wbt")
+        self.assertIn("--no-rendering", command)
+        self.assertIn("--mode=fast", command)
+        self.assertEqual(command[-1], "worlds/maze_01.wbt")
+
+    def test_gui(self):
+        command = rx.webots_command("webots", "w.wbt", gui=True)
+        self.assertIn("--mode=realtime", command)
+        self.assertNotIn("--no-rendering", command)
+
+    def test_env(self):
+        env = rx.run_env("baseline", 20, 1000, "/tmp/a.csv", "/tmp/m.json", base={"SUP_MIN_DISTANCE": "3", "NAV_MODE": "x"})
+        self.assertEqual(env["NAV_MODE"], "baseline")
+        self.assertEqual((env["SUP_STARTS"], env["SUP_SEED"], env["SUP_EPISODES"], env["SUP_QUIT"]),
+                         ("random", "1000", "20", "1"))
+        self.assertEqual(env["SUP_MIN_DISTANCE"], "3")
+
+
+class TestSummary(unittest.TestCase):
+    def test_rates(self):
+        rows = [row("goal", 100, 40), row("goal", 80, 60), row("timeout", -20), row("collision", -100)]
+        summary = rx.summarize(rows)
+        self.assertEqual((summary["goal"], summary["collision"], summary["timeout"]), (0.5, 0.25, 0.25))
+        self.assertEqual(summary["reward"], 15.0)
+        self.assertEqual(summary["goal_time"], 50.0)
+
+    def test_no_goals(self):
+        summary = rx.summarize([row("timeout")])
+        self.assertIsNone(summary["goal_time"])
+        self.assertIn("time to goal -", rx.format_summary("baseline", summary))
+
+    def test_empty(self):
+        self.assertEqual(rx.summarize([])["episodes"], 0)
+
+    def test_read_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "a.csv"
+            self.assertEqual(rx.read_rows(path), [])
+            with path.open("w", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=["outcome", "total_reward", "sim_time"])
+                writer.writeheader()
+                writer.writerow(row("goal"))
+            self.assertEqual(rx.read_rows(path)[0]["outcome"], "goal")
+
+
+class TestArgs(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.out = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def args(self, modes, **kwargs):
+        values = {"modes": modes, "episodes": 5, "seed": 1000, "out": self.out,
+                  "model": self.out / "pop.json", "resume": False, "overwrite": False}
+        values.update(kwargs)
+        return argparse.Namespace(**values)
+
+    def test_ok(self):
+        rx.check_args(self.args(["baseline"]))
+
+    def test_unknown_mode(self):
+        with self.assertRaises(SystemExit):
+            rx.check_args(self.args(["random"]))
+
+    def test_eval_needs_model(self):
+        with self.assertRaises(SystemExit):
+            rx.check_args(self.args(["xcs_eval"]))
+        rx.check_args(self.args(["xcs_train", "xcs_eval"], seed=0))
+
+    def test_train_wont_reuse_model(self):
+        (self.out / "pop.json").write_text("{}")
+        with self.assertRaises(SystemExit):
+            rx.check_args(self.args(["xcs_train"], seed=0))
+        rx.check_args(self.args(["xcs_train"], seed=0, resume=True))
+
+    def test_wont_overwrite(self):
+        (self.out / "baseline.csv").write_text("x")
+        with self.assertRaises(SystemExit):
+            rx.check_args(self.args(["baseline"]))
+        rx.check_args(self.args(["baseline"], overwrite=True))
+
+
+if __name__ == "__main__":
+    unittest.main()

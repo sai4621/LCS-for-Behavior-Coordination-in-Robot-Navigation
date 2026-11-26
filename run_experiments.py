@@ -1,0 +1,144 @@
+"""Run batches of episodes in Webots without the GUI.
+
+    python3 run_experiments.py xcs_train --episodes 300 --seed 0 --out results/train
+    python3 run_experiments.py baseline xcs_eval --episodes 50 --out results/eval
+
+Each mode gets its own Webots run on the same seeded start/goal pairs, so the
+modes are compared on identical episodes. Writes <out>/<mode>.csv (one row per
+episode) and <out>/<mode>.log (everything Webots printed). Training seeds should
+stay below EVAL_SEED so XCS is never evaluated on pairs it trained on.
+"""
+import argparse
+import csv
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+MODES = ("baseline", "xcs_train", "xcs_eval")
+OUTCOMES = ("goal", "collision", "timeout")
+EVAL_SEED = 1000
+MAC_WEBOTS = "/Applications/Webots.app/Contents/MacOS/webots"
+
+
+def find_webots():
+    if os.environ.get("WEBOTS"):
+        return os.environ["WEBOTS"]
+    if Path(MAC_WEBOTS).exists():
+        return MAC_WEBOTS
+    found = shutil.which("webots")
+    if found is None:
+        raise FileNotFoundError("couldn't find Webots, set WEBOTS=/path/to/webots")
+    return found
+
+
+def webots_command(webots, world, gui=False):
+    view = ["--mode=realtime"] if gui else ["--mode=fast", "--no-rendering", "--minimize"]
+    return [webots, "--batch", *view, "--stdout", "--stderr", str(world)]
+
+
+def run_env(mode, episodes, seed, log, model, base=None):
+    """Environment for one run. Other NAV_/SUP_ variables already set are passed through."""
+    env = dict(os.environ if base is None else base)
+    env.update({
+        "NAV_MODE": mode,
+        "NAV_LOG": str(log),
+        "NAV_MODEL": str(model),
+        "SUP_STARTS": "random",
+        "SUP_SEED": str(seed),
+        "SUP_EPISODES": str(episodes),
+        "SUP_QUIT": "1",
+    })
+    return env
+
+
+def read_rows(path):
+    if not path.exists():
+        return []
+    with path.open(newline="", encoding="utf-8") as handle:
+        return list(csv.DictReader(handle))
+
+
+def summarize(rows):
+    n = len(rows)
+    summary = {"episodes": n}
+    for outcome in OUTCOMES:
+        summary[outcome] = sum(row["outcome"] == outcome for row in rows) / n if n else 0.0
+    summary["reward"] = sum(float(row["total_reward"]) for row in rows) / n if n else 0.0
+    goals = [float(row["sim_time"]) for row in rows if row["outcome"] == "goal"]
+    summary["goal_time"] = sum(goals) / len(goals) if goals else None
+    return summary
+
+
+def format_summary(mode, summary):
+    goal_time = "-" if summary["goal_time"] is None else f"{summary['goal_time']:.1f}s"
+    return (f"{mode:<10} {summary['episodes']:>4} episodes | goal {summary['goal']:.0%}, "
+            f"collision {summary['collision']:.0%}, timeout {summary['timeout']:.0%} | "
+            f"mean reward {summary['reward']:.1f} | mean time to goal {goal_time}")
+
+
+def check_args(args):
+    for mode in args.modes:
+        if mode not in MODES:
+            raise SystemExit(f"unknown mode {mode!r}, use {', '.join(MODES)}")
+    if args.episodes < 1:
+        raise SystemExit("--episodes must be at least 1")
+    if "xcs_eval" in args.modes and "xcs_train" not in args.modes and not args.model.exists():
+        raise SystemExit(f"xcs_eval needs a trained population at {args.model}")
+    if "xcs_train" in args.modes and args.model.exists() and not args.resume:
+        raise SystemExit(f"{args.model} already exists. Pass --resume to keep training it, "
+                         "or pick a new --model for a fresh run")
+    if "xcs_train" in args.modes and args.seed >= EVAL_SEED:
+        print(f"warning: training on seed {args.seed}, which is in the evaluation range (>= {EVAL_SEED})")
+    for mode in args.modes:
+        log = args.out / f"{mode}.csv"
+        if log.exists() and not args.overwrite:
+            raise SystemExit(f"{log} already exists, pass --overwrite to replace it")
+
+
+def run_mode(args, webots, mode):
+    log = args.out / f"{mode}.csv"
+    if log.exists():
+        log.unlink()
+    env = run_env(mode, args.episodes, args.seed, log.resolve(), args.model.resolve())
+    started = time.time()
+    with (args.out / f"{mode}.log").open("w", encoding="utf-8") as output:
+        result = subprocess.run(webots_command(webots, args.world, args.gui), env=env, stdout=output,
+                                stderr=subprocess.STDOUT, timeout=args.time_limit)
+    rows = read_rows(log)
+    print(f"{mode}: {len(rows)}/{args.episodes} episodes in {time.time() - started:.0f}s", flush=True)
+    if result.returncode != 0 or len(rows) != args.episodes:
+        raise SystemExit(f"{mode} run failed (exit code {result.returncode}), see {args.out / (mode + '.log')}")
+    return rows
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("modes", nargs="+", help="baseline, xcs_train and/or xcs_eval, run in this order")
+    parser.add_argument("--episodes", type=int, default=50)
+    parser.add_argument("--seed", type=int, default=EVAL_SEED, help="start/goal seed (default %(default)s)")
+    parser.add_argument("--out", type=Path, default=ROOT / "results" / "eval")
+    parser.add_argument("--world", type=Path, default=ROOT / "worlds" / "maze_01.wbt")
+    parser.add_argument("--model", type=Path, default=ROOT / "models" / "xcs_population.json")
+    parser.add_argument("--resume", action="store_true", help="keep training an existing population")
+    parser.add_argument("--overwrite", action="store_true", help="replace existing CSVs in --out")
+    parser.add_argument("--gui", action="store_true", help="watch it in real time instead")
+    parser.add_argument("--time-limit", type=float, default=None, help="wall-clock seconds per mode")
+    args = parser.parse_args(argv)
+    check_args(args)
+    args.out.mkdir(parents=True, exist_ok=True)
+    webots = find_webots()
+
+    summaries = {}
+    for mode in args.modes:
+        summaries[mode] = summarize(run_mode(args, webots, mode))
+    print()
+    for mode, summary in summaries.items():
+        print(format_summary(mode, summary))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

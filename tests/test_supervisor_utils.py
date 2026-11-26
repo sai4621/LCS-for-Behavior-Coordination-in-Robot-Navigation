@@ -53,7 +53,11 @@ class TestArgs(unittest.TestCase):
     def test_default(self):
         with mock.patch.dict(os.environ, {}, clear=True):
             self.assertEqual(parse_args([]), {"episodes": 0, "starts": "world", "seed": 0, "min_distance": 2.0,
-                                              "timeout_factor": 2.0, "min_timeout": 30.0})
+                                              "timeout_factor": 2.0, "min_timeout": 30.0, "quit": False})
+
+    def test_quit(self):
+        with mock.patch.dict(os.environ, {"SUP_QUIT": "1"}, clear=True):
+            self.assertTrue(parse_args([])["quit"])
 
     def test_random_starts(self):
         with mock.patch.dict(os.environ, {"SUP_SEED": "4"}, clear=True):
