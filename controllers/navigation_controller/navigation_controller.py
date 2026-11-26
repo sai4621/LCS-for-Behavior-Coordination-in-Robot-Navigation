@@ -9,6 +9,7 @@ environment variables NAV_MODE / NAV_GOAL / ... which take precedence):
     timeout=<seconds>     local episode timeout          (default 120)
     supervisor=0|1        1 = episodes/rewards come from the Supervisor (no local termination)
     collision=lidar|supervisor   who detects collisions; supervisor = the Supervisor's contact check
+    progress=path|straight       reward progress along the shortest path (needs the Supervisor's map) or straight-line
     log=<path>            episode CSV                    (default logs/episodes.csv)
 
 Every timestep: read LiDAR/GPS/IMU -> Observation -> run the active behavior.
@@ -17,6 +18,7 @@ xcs_train, apply one XCS update for the previous decision.
 
 Supervisor message protocol (JSON strings; robot Receiver channel 1, Emitter channel 2):
   in : {"type": "reset", "goal": [x, y], "timeout": s}  start a new episode (goal, timeout optional)
+       {"type": "map", "arena_size", "arena_center", "boxes"}  maze layout for path progress, sent once
        {"type": "reward", "reward": r, "done": bool, "outcome": "goal|collision|timeout"}
                                                      (no "reward" key = end the episode, keep the local reward)
   out: {"type": "status", "t", "action", "state", "goal_distance", "min_range"}  every decision
@@ -38,8 +40,10 @@ if str(ROOT) not in sys.path:
 from controller import Robot  # noqa: E402  (Webots module)
 
 import behaviors  # noqa: E402
+import reward  # noqa: E402
 import sensors  # noqa: E402
 from baseline import Baseline  # noqa: E402
+from start_goal import FreeSpace, PathDistance  # noqa: E402
 from xcs import ACTIONS, XCS  # noqa: E402
 
 DECISION_INTERVAL = 0.5     # s, shared team agreement
@@ -59,6 +63,7 @@ def parse_args(argv):
         "log": str(ROOT / "logs" / "episodes.csv"),
         "seed": "42",
         "collision": "lidar",
+        "progress": "path",
     }
     for arg in argv:
         if "=" in arg:
@@ -80,6 +85,8 @@ def parse_args(argv):
         raise ValueError(f"unknown mode {mode!r}")
     if cfg["collision"] not in ("lidar", "supervisor"):
         raise ValueError("collision must be 'lidar' or 'supervisor'")
+    if cfg["progress"] not in ("path", "straight"):
+        raise ValueError("progress must be 'path' or 'straight'")
     return {
         "mode": mode,
         "forced": forced,
@@ -90,27 +97,8 @@ def parse_args(argv):
         "log": Path(cfg["log"]),
         "seed": int(cfg["seed"]),
         "collision": cfg["collision"],
+        "progress": cfg["progress"],
     }
-
-
-def provisional_reward(prev_goal_distance, obs, outcome):
-    """PLACEHOLDER reward until the shared reward function (Abhiram + Aaryan) lands.
-
-    Only used in xcs_train when no Supervisor reward message arrives.
-    """
-    if outcome == "goal":
-        return 100.0
-    if outcome == "collision":
-        return -100.0
-    if outcome == "timeout":
-        return -20.0
-    progress = prev_goal_distance - obs.goal_distance       # m toward the goal this decision
-    if not math.isfinite(progress):                         # no GPS / first step
-        progress = 0.0
-    reward = 10.0 * progress - 0.1
-    if obs.stuck:
-        reward -= 1.0
-    return reward
 
 
 # ---------------------------------------------------------------- controller
@@ -142,6 +130,8 @@ class NavigationController:
             self.agent = self._load_agent()
 
         self.stuck_detector = sensors.StuckDetector()
+        self.space = None
+        self.path_distance = None
         self.calibration_printed = False
         self.episode_index = 0
         self.running = False
@@ -201,7 +191,7 @@ class NavigationController:
         self.stuck_detector.reset()
         self.prev_state = None
         self.prev_action = None
-        self.prev_goal_distance = None
+        self.prev_progress_distance = None
         self.pending_reward = 0.0
         self.pending_done = False
         self.pending_outcome = None
@@ -213,6 +203,7 @@ class NavigationController:
         self.path_length = 0.0
         self.last_xy = None
         self.last_obs = None
+        self.update_path_distance()
         print(f"[nav] episode {self.episode_index} start | mode={self.cfg['mode']} goal={self.goal} "
               f"timeout={self.timeout:g}s", flush=True)
 
@@ -276,6 +267,9 @@ class NavigationController:
                     self.stop_motors()
                     self.episode_index -= 1
                 self.start_episode(message.get("goal"), message.get("timeout"))
+            elif kind == "map":
+                self.space = FreeSpace.from_message(message)
+                self.update_path_distance()
             elif kind == "reward":
                 if "reward" in message:
                     self.pending_reward += float(message["reward"])
@@ -326,6 +320,21 @@ class NavigationController:
             return "timeout"
         return None
 
+    def update_path_distance(self):
+        if self.space is None or self.cfg["progress"] != "path":
+            return
+        if self.path_distance is None or self.path_distance.goal != self.goal:
+            self.path_distance = PathDistance(self.space, self.goal)
+            print(f"[nav] path distance ready for goal {self.goal}", flush=True)
+
+    def progress_distance(self, obs):
+        """Goal distance the reward measures progress with."""
+        if self.path_distance is None:
+            return obs.goal_distance
+        if obs.position is None:
+            return None
+        return self.path_distance(obs.position)
+
     # ----------------------------------------------------------- decisions
     def choose_action(self, obs, state):
         mode = self.cfg["mode"]
@@ -339,12 +348,12 @@ class NavigationController:
         """One XCS update for the previous decision (xcs_train only)."""
         done = outcome is not None
         if self.reward_received:
-            reward = self.pending_reward
+            r = self.pending_reward
         else:
-            reward = provisional_reward(self.prev_goal_distance, obs, outcome)
-        self.total_reward += reward
+            r = reward.step_reward(self.prev_progress_distance, self.progress_distance(obs), obs.stuck, outcome)
+        self.total_reward += r
         if self.agent is not None and self.cfg["mode"] == "xcs_train" and self.prev_state is not None:
-            self.agent.update(self.prev_state, self.prev_action, reward, None if done else state, done)
+            self.agent.update(self.prev_state, self.prev_action, r, None if done else state, done)
         self.pending_reward = 0.0
         self.reward_received = False
 
@@ -362,7 +371,7 @@ class NavigationController:
         self.behavior_counts[action] += 1
         self.decisions += 1
         self.prev_state, self.prev_action = state, action
-        self.prev_goal_distance = obs.goal_distance
+        self.prev_progress_distance = self.progress_distance(obs)
         self._send({"type": "status", "t": round(t, 3), "action": action, "state": state,
                     "goal_distance": obs.goal_distance, "min_range": obs.min_range})
         print(f"[nav] t={t:6.1f} F={obs.front:.2f} FL={obs.front_left:.2f} FR={obs.front_right:.2f} "
