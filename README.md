@@ -47,6 +47,8 @@ python3 evaluate.py results/eval --train results/train/xcs_train.csv --out resul
 ```
 Details: [docs/simulation.md](docs/simulation.md#batch-runs).
 
+Report draft (simulation, reward, evaluation): [docs/report-simulation-evaluation.md](docs/report-simulation-evaluation.md).
+
 ## Tests
 ```
 python3 -m unittest discover -s tests
