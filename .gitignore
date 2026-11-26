@@ -13,3 +13,6 @@ venv/
 # Editor files
 .vscode/
 .idea/
+
+# Episode logs from Webots runs
+logs/

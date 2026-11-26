@@ -26,8 +26,9 @@ RESET_GRACE = 0.1  # s after a reset before contacts count, so the old pose's co
 class EpisodeSupervisor:
 
     def __init__(self, supervisor, episodes=0, starts="world", seed=0, min_distance=2.0,
-                 timeout_factor=2.0, min_timeout=30.0):
+                 timeout_factor=2.0, min_timeout=30.0, quit=False):
         self.supervisor = supervisor
+        self.quit = quit
         self.timeout_factor = timeout_factor
         self.min_timeout = min_timeout
         self.timestep = int(supervisor.getBasicTimeStep())
@@ -210,7 +211,10 @@ class EpisodeSupervisor:
         self.finished = True
         counts = ", ".join(f"{count} {outcome}" for outcome, count in self.outcomes.items())
         print(f"[sup] done after {self.episodes_seen} episodes: {counts}", flush=True)
-        self.supervisor.simulationSetMode(self.supervisor.SIMULATION_MODE_PAUSE)
+        if self.quit:
+            self.supervisor.simulationQuit(0)
+        else:
+            self.supervisor.simulationSetMode(self.supervisor.SIMULATION_MODE_PAUSE)
 
     def run(self):
         (x, y), yaw = self.start_position, self.start_yaw
@@ -230,4 +234,4 @@ if __name__ == "__main__":
     cfg = su.parse_args(sys.argv[1:])
     EpisodeSupervisor(Supervisor(), episodes=cfg["episodes"], starts=cfg["starts"], seed=cfg["seed"],
                       min_distance=cfg["min_distance"], timeout_factor=cfg["timeout_factor"],
-                      min_timeout=cfg["min_timeout"]).run()
+                      min_timeout=cfg["min_timeout"], quit=cfg["quit"]).run()
