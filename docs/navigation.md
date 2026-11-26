@@ -167,7 +167,7 @@ channel 2.
 **Robot → Supervisor:**
 - `{"type": "status", "t", "action", "state", "goal_distance", "min_range"}`: sent
   at every decision.
-- `{"type": "episode_end", ...CSV row...}`: sent when the controller ends an episode
-  itself.
+- `{"type": "episode_start", "episode", "goal", "timeout"}`: sent at the start of every episode.
+- `{"type": "episode_end", ...CSV row...}`: sent when an episode ends, however it ended.
 
-Set `supervisor=1` once the Supervisor sends `done`, so the two don't both end episodes.
+Both worlds use `supervisor=1`: the Supervisor sends `done` for goal, collision and timeout, so the two never both end an episode.
