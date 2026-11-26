@@ -107,6 +107,9 @@ class FakeSupervisor:
     def getTime(self):
         return self.time
 
+    def simulationQuit(self, status):
+        self.quit_status = status
+
     def simulationSetMode(self, mode):
         self.mode = mode
 
@@ -232,6 +235,14 @@ class TestResets(unittest.TestCase):
         self.assertEqual([m["type"] for m in sent(fake)], ["reset"])
         self.assertTrue(sup.finished)
         self.assertEqual(fake.mode, FakeSupervisor.SIMULATION_MODE_PAUSE)
+
+
+class TestQuit(unittest.TestCase):
+    def test_quits_instead_of_pausing(self):
+        sup, fake = make(episodes=1, quit=True)
+        sup.handle(end_message(1))
+        self.assertEqual(fake.quit_status, 0)
+        self.assertIsNone(fake.mode)
 
 
 class TestRandomStarts(unittest.TestCase):

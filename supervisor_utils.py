@@ -47,10 +47,11 @@ def parse_args(argv):
     starts=world uses the world's start pose and goal pad, starts=random samples reachable pairs.
     With random pairs each episode's timeout is timeout_factor x (shortest path / cruise speed),
     and never less than min_timeout seconds.
+    quit=1 closes Webots after the last episode instead of pausing (for batch runs).
     SUP_<KEY> environment variables override the controllerArgs.
     """
     cfg = {"episodes": "0", "starts": "world", "seed": "0", "min_distance": "2.0",
-           "timeout_factor": "2.0", "min_timeout": "30"}
+           "timeout_factor": "2.0", "min_timeout": "30", "quit": "0"}
     for arg in argv:
         if "=" in arg:
             key, value = arg.split("=", 1)
@@ -68,7 +69,7 @@ def parse_args(argv):
         raise ValueError("timeout_factor and min_timeout must be positive")
     return {"episodes": episodes, "starts": cfg["starts"], "seed": int(cfg["seed"]),
             "min_distance": float(cfg["min_distance"]), "timeout_factor": timeout_factor,
-            "min_timeout": min_timeout}
+            "min_timeout": min_timeout, "quit": cfg["quit"].lower() in ("1", "true", "yes")}
 
 
 def yaw_to_rotation(yaw):
