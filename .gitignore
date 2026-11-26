@@ -16,3 +16,6 @@ venv/
 
 # Episode logs from Webots runs
 logs/
+
+# Webots output from batch runs (large)
+results/**/*.log
