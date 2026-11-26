@@ -116,6 +116,9 @@ class FakeSupervisor:
     def getFromDef(self, name):
         return self.nodes.get(name)
 
+    def step(self, timestep):
+        return -1
+
     def getRoot(self):
         return FakeNode((0, 0, 0), children=list(self.nodes.values()))
 
@@ -272,6 +275,29 @@ class TestRandomStarts(unittest.TestCase):
     def test_world_mode_has_no_sampler(self):
         sup, _ = make()
         self.assertIsNone(sup.sampler)
+
+
+class TestMap(unittest.TestCase):
+    def test_map_sent_first(self):
+        sup, fake = make()
+        sup.run()
+        message = sent(fake)[0]
+        self.assertEqual(message["type"], "map")
+        self.assertEqual(message["arena_size"], [4.0, 4.0])
+        self.assertEqual(len(message["boxes"]), 1)
+
+    def test_no_arena_no_map(self):
+        sup, fake = make()
+        del fake.nodes["ARENA"]
+        sup.space = sup.free_space()
+        sup.run()
+        self.assertEqual(sent(fake), [])
+
+    def test_random_needs_arena(self):
+        sup, fake = make()
+        del fake.nodes["ARENA"]
+        with self.assertRaises(RuntimeError):
+            episode_supervisor.EpisodeSupervisor(fake, starts="random")
 
 
 class TestCollisions(unittest.TestCase):

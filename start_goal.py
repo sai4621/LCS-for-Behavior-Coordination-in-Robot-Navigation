@@ -3,7 +3,8 @@
 The free space is a grid over the arena. A cell is passable if the robot fits
 there without touching a box or wall, and a start/goal pair is only used if
 both ends are in the same connected region of the grid. path_length gives the
-driving distance through the maze, which the supervisor uses for timeouts.
+driving distance through the maze, which the supervisor uses for timeouts, and
+PathDistance gives the same distance from anywhere to one goal for the reward.
 """
 from collections import deque
 import heapq
@@ -88,31 +89,99 @@ class FreeSpace:
         region_a = self.region.get(self.cell(a))
         return region_a is not None and region_a == self.region.get(self.cell(b))
 
+    def neighbors(self, cell):
+        """Passable 8-connected neighbors and the step to each. Diagonals can't cut a corner."""
+        i, j = cell
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                neighbor = (i + di, j + dj)
+                if neighbor == cell or neighbor not in self.passable:
+                    continue
+                if di and dj:
+                    if (i + di, j) not in self.passable or (i, j + dj) not in self.passable:
+                        continue
+                    yield neighbor, math.sqrt(2) * self.resolution
+                else:
+                    yield neighbor, self.resolution
+
+    def nearest_passable(self, point, max_cells=3):
+        """Closest passable cell within max_cells, for points right up against a wall."""
+        i, j = self.cell(point)
+        if (i, j) in self.passable:
+            return (i, j)
+        nearby = [(i + di, j + dj) for di in range(-max_cells, max_cells + 1)
+                  for dj in range(-max_cells, max_cells + 1) if (i + di, j + dj) in self.passable]
+        if not nearby:
+            return None
+        return min(nearby, key=lambda c: math.dist(point, self.point(*c)))
+
     def path_length(self, a, b):
         """Shortest driving distance (m) between two points, or None if there's no path."""
         start, goal = self.cell(a), self.cell(b)
         if start not in self.passable or goal not in self.passable:
             return None
-        diagonal = math.sqrt(2) * self.resolution
         best = {start: 0.0}
         queue = [(0.0, start)]
         while queue:
-            cost, (i, j) = heapq.heappop(queue)
-            if (i, j) == goal:
+            cost, cell = heapq.heappop(queue)
+            if cell == goal:
                 return cost
-            if cost > best[(i, j)]:
+            if cost > best[cell]:
                 continue
-            for di in (-1, 0, 1):
-                for dj in (-1, 0, 1):
-                    neighbor = (i + di, j + dj)
-                    if neighbor == (i, j) or neighbor not in self.passable:
-                        continue
-                    if di and dj and ((i + di, j) not in self.passable or (i, j + dj) not in self.passable):
-                        continue
-                    step = diagonal if di and dj else self.resolution
-                    if cost + step < best.get(neighbor, math.inf):
-                        best[neighbor] = cost + step
-                        heapq.heappush(queue, (cost + step, neighbor))
+            for neighbor, step in self.neighbors(cell):
+                if cost + step < best.get(neighbor, math.inf):
+                    best[neighbor] = cost + step
+                    heapq.heappush(queue, (cost + step, neighbor))
+        return None
+
+    def distance_field(self, goal):
+        """Shortest driving distance from every reachable cell to the goal."""
+        start = self.nearest_passable(goal)
+        if start is None:
+            return {}
+        best = {start: 0.0}
+        queue = [(0.0, start)]
+        while queue:
+            cost, cell = heapq.heappop(queue)
+            if cost > best[cell]:
+                continue
+            for neighbor, step in self.neighbors(cell):
+                if cost + step < best.get(neighbor, math.inf):
+                    best[neighbor] = cost + step
+                    heapq.heappush(queue, (cost + step, neighbor))
+        return best
+
+    def to_message(self):
+        return {"arena_size": list(self.arena_size), "arena_center": list(self.arena_center),
+                "boxes": [[b.x, b.y, b.yaw, b.size_x, b.size_y] for b in self.boxes]}
+
+    @classmethod
+    def from_message(cls, message):
+        return cls(tuple(message["arena_size"]), [Box(*box) for box in message["boxes"]],
+                   tuple(message.get("arena_center", (0.0, 0.0))))
+
+
+class PathDistance:
+    """Distance to the goal along the shortest path through the maze.
+
+    The field is filled once per goal. A lookup takes the best nearby cell plus
+    the straight bit from the robot to that cell, so the value changes smoothly
+    instead of in 5 cm steps.
+    """
+
+    def __init__(self, space, goal):
+        self.space = space
+        self.goal = tuple(goal)
+        self.field = space.distance_field(goal)
+
+    def __call__(self, point):
+        i, j = self.space.cell(point)
+        for radius in (1, 2, 3):
+            options = [self.field[(i + di, j + dj)] + math.dist(point, self.space.point(i + di, j + dj))
+                       for di in range(-radius, radius + 1) for dj in range(-radius, radius + 1)
+                       if (i + di, j + dj) in self.field]
+            if options:
+                return min(options)
         return None
 
 
