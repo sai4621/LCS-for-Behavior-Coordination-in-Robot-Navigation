@@ -81,6 +81,7 @@ DEF TURTLEBOT TurtleBot3Burger {
     "mode=baseline"
     "goal=3.0,-3.08"
     "collision=supervisor"
+    "supervisor=1"
   ]
   extensionSlot [
     RobotisLds01 {

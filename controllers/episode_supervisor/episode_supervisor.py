@@ -1,9 +1,9 @@
 """Supervisor controller that manages episodes from outside the robot.
 
 Finds the robot and goal pad, sends the robot the maze layout for the reward,
-listens to the robot's messages, ends an episode when the robot touches a wall
-or box, and resets the robot whenever an episode ends, either to its start pose
-or to a random reachable start/goal pair.
+decides when an episode ends (goal, collision or timeout) from the robot's true
+pose, and resets the robot after each episode, either to its start pose or to a
+random reachable start/goal pair.
 """
 import math
 import sys
@@ -60,7 +60,9 @@ class EpisodeSupervisor:
         self.finished = False
         self.episode_running = True
         self.reset_time = 0.0
-        self.collisions = 0
+        self.goal = self.goal_position()
+        self.timeout = None
+        self.outcomes = {"goal": 0, "collision": 0, "timeout": 0}
 
     def robot_pose(self):
         x, y = self.robot_node.getPosition()[:2]
@@ -108,6 +110,7 @@ class EpisodeSupervisor:
         self.place_robot(start, yaw)
         self.episode_running = True
         self.reset_time = self.supervisor.getTime()
+        self.timeout = timeout
         message = {"type": "reset"}
         if goal is not None:
             self.place_goal(goal)
@@ -116,6 +119,7 @@ class EpisodeSupervisor:
             message["goal"] = list(self.goal_position())
         if timeout is not None:
             message["timeout"] = timeout
+        self.goal = tuple(message["goal"]) if "goal" in message else None
         self.send(message)
         print(f"[sup] reset | robot at ({start[0]:.2f}, {start[1]:.2f}), heading "
               f"{math.degrees(yaw):.0f} deg, goal {message.get('goal')}, timeout {message.get('timeout')}", flush=True)
@@ -138,6 +142,12 @@ class EpisodeSupervisor:
     def handle(self, message):
         if message["type"] == "status":
             self.last_status = message
+        elif message["type"] == "episode_start":
+            # fills in whatever the supervisor didn't set itself, e.g. the robot's own goal arg
+            if self.goal is None and message.get("goal") is not None:
+                self.goal = tuple(message["goal"])
+            if self.timeout is None and message.get("timeout") is not None:
+                self.timeout = float(message["timeout"])
         elif message["type"] == "episode_end":
             self.episode_running = False
             self.episodes_seen += 1
@@ -157,23 +167,49 @@ class EpisodeSupervisor:
                                          self.timeout_factor, self.min_timeout)
             self.reset_episode(config["start"], config["yaw"], config["goal"], timeout)
 
+    def in_grace(self):
+        return not self.episode_running or self.supervisor.getTime() - self.reset_time < RESET_GRACE
+
+    def end_episode(self, outcome):
+        self.episode_running = False
+        self.outcomes[outcome] += 1
+        self.send({"type": "reward", "done": True, "outcome": outcome})
+
     def check_collision(self):
-        if not self.episode_running or self.supervisor.getTime() - self.reset_time < RESET_GRACE:
+        if self.in_grace():
             return False
         points = [contact.point for contact in self.robot_node.getContactPoints(True)]
         hits = su.obstacle_contacts(points)
         if not hits:
             return False
-        self.episode_running = False
-        self.collisions += 1
         x, y, z = hits[0]
         print(f"[sup] collision at ({x:.2f}, {y:.2f}, {z:.3f})", flush=True)
-        self.send({"type": "reward", "done": True, "outcome": "collision"})
+        self.end_episode("collision")
+        return True
+
+    def check_goal(self):
+        if self.in_grace() or self.goal is None:
+            return False
+        position, _ = self.robot_pose()
+        if math.dist(position, self.goal) > su.GOAL_RADIUS:
+            return False
+        print(f"[sup] goal reached at ({position[0]:.2f}, {position[1]:.2f})", flush=True)
+        self.end_episode("goal")
+        return True
+
+    def check_timeout(self):
+        if self.in_grace() or self.timeout is None:
+            return False
+        if self.supervisor.getTime() - self.reset_time < self.timeout:
+            return False
+        print(f"[sup] timeout after {self.timeout:g}s", flush=True)
+        self.end_episode("timeout")
         return True
 
     def finish(self):
         self.finished = True
-        print(f"[sup] done after {self.episodes_seen} episodes", flush=True)
+        counts = ", ".join(f"{count} {outcome}" for outcome, count in self.outcomes.items())
+        print(f"[sup] done after {self.episodes_seen} episodes: {counts}", flush=True)
         self.supervisor.simulationSetMode(self.supervisor.SIMULATION_MODE_PAUSE)
 
     def run(self):
@@ -187,7 +223,7 @@ class EpisodeSupervisor:
         while self.supervisor.step(self.timestep) != -1:
             for message in self.receive():
                 self.handle(message)
-            self.check_collision()
+            self.check_collision() or self.check_goal() or self.check_timeout()
 
 
 if __name__ == "__main__":
