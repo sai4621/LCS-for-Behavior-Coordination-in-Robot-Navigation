@@ -61,6 +61,8 @@ class TestBehaviors(unittest.TestCase):
 
     def test_go_to_goal_stops_at_goal(self):
         self.assertEqual(command(GO_TO_GOAL, obs(distance=0.1)), (0.0, 0.0))
+        # still drives at 0.15 m so it gets inside the supervisor's goal radius
+        self.assertGreater(command(GO_TO_GOAL, obs(distance=0.15))[0], 0.0)
 
     def test_go_to_goal_slows_for_obstacle(self):
         free_v, _ = command(GO_TO_GOAL, obs())

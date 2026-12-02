@@ -16,7 +16,7 @@ World setup:
 Both worlds set `supervisor=1` on the robot, so the robot never ends an episode on its own. The supervisor checks every timestep, using the robot's true pose from Webots:
 
 - **collision**: see [Collisions](#collisions)
-- **goal**: robot centre within 0.25 m of the goal
+- **goal**: robot centre within 0.15 m of the goal (the proposal's radius)
 - **timeout**: the episode's timeout has passed since the reset
 
 It sends `{"type": "reward", "done": true, "outcome": ...}`. The robot gives the matching reward from `reward.py`, logs the episode and sends `episode_end`, and the supervisor then resets for the next one. Nothing is checked in the first 0.1 s after a reset.
@@ -69,7 +69,7 @@ The supervisor tracks the robot's contact points (including its wheels and LiDAR
 
 Both worlds set `collision=supervisor` on the robot, which turns off the controller's LiDAR guess (a reading under 0.13 m). The LiDAR can't see anything closer than 0.12 m, so the guess both missed real contacts and flagged close passes: in one test it ended an episode as a collision with no contact at all, and the same episode reached the goal once the supervisor decided.
 
-The goal pad in Maze A is now 0.5 x 0.5 m (the size of the 0.25 m goal radius), 5 mm tall, and has no bounding object. Before, it was a solid 1 m box 5 cm tall that the robot couldn't climb, so it stopped at the edge about 0.55 m from the goal and could never finish an episode.
+The goal pad is now 0.3 x 0.3 m (the size of the 0.15 m goal radius), 5 mm tall, and has no bounding object. Before, it was a solid 1 m box 5 cm tall that the robot couldn't climb, so it stopped at the edge about 0.55 m from the goal and could never finish an episode.
 
 ## Mazes
 
