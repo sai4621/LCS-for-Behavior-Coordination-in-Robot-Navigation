@@ -27,7 +27,7 @@ class Classifier:
 
 class XCS:
 
-    def __init__(self, state_length, *, seed=42, max_population=400, epsilon=0.1, learning_rate=0.2, gamma=0.95, wildcard_probability=0.33, ga_threshold=25, crossover_probability=0.8, mutation_probability=0.04, error_threshold=10.0, accuracy_alpha=0.1, accuracy_nu=5.0):
+    def __init__(self, state_length, *, seed=42, max_population=2000, epsilon=0.1, learning_rate=0.2, gamma=0.95, wildcard_probability=0.33, ga_threshold=25, crossover_probability=0.8, mutation_probability=0.04, error_threshold=10.0, accuracy_alpha=0.1, accuracy_nu=5.0, deletion_threshold=20):
         if not isinstance(state_length, int) or isinstance(state_length, bool) or state_length < 1:
             raise ValueError('state_length must be a positive integer')
         if not isinstance(max_population, int) or max_population < len(ACTIONS):
@@ -39,6 +39,8 @@ class XCS:
             raise ValueError('learning_rate must be positive')
         if not isinstance(ga_threshold, int) or ga_threshold < 0:
             raise ValueError('ga_threshold must be a nonnegative integer')
+        if not isinstance(deletion_threshold, int) or deletion_threshold < 0:
+            raise ValueError('deletion_threshold must be a nonnegative integer')
         if not math.isfinite(error_threshold) or error_threshold <= 0:
             raise ValueError('error_threshold must be positive')
         if not math.isfinite(accuracy_alpha) or accuracy_alpha <= 0:
@@ -57,6 +59,7 @@ class XCS:
         self.error_threshold = float(error_threshold)
         self.accuracy_alpha = float(accuracy_alpha)
         self.accuracy_nu = float(accuracy_nu)
+        self.deletion_threshold = deletion_threshold
         self.rng = random.Random(seed)
         self.population = []
         self.steps = 0
@@ -74,10 +77,13 @@ class XCS:
         matches = [rule for rule in self.population if rule.matches(state)]
         if cover:
             covered_actions = {rule.action for rule in matches}
+            # new rules start at the match set's action set size so deletion doesn't favour them
+            matched = sum((rule.numerosity for rule in matches))
+            action_set_size = sum((rule.action_set_size * rule.numerosity for rule in matches)) / matched if matched else 1.0
             for action in range(len(ACTIONS)):
                 if action not in covered_actions:
                     condition = ''.join(('#' if self.rng.random() < self.wildcard_probability else bit for bit in state))
-                    rule = Classifier(condition=condition, action=action, timestamp=self.steps)
+                    rule = Classifier(condition=condition, action=action, action_set_size=action_set_size, timestamp=self.steps)
                     self._insert(rule)
                     matches.append(next((existing for existing in self.population if existing.condition == condition and existing.action == action)))
         return matches
@@ -154,7 +160,7 @@ class XCS:
         for rule in action_set:
             rule.timestamp = self.steps
         parents = self.rng.choices(action_set, weights=[max(rule.fitness, 1e-12) for rule in action_set], k=2)
-        children = [Classifier(condition=parent.condition, action=parent.action, prediction=parent.prediction, error=parent.error, fitness=max(parent.fitness * 0.1, 1e-12), timestamp=self.steps) for parent in parents]
+        children = [Classifier(condition=parent.condition, action=parent.action, prediction=parent.prediction, error=parent.error, fitness=max(parent.fitness * 0.1, 1e-12), action_set_size=parent.action_set_size, timestamp=self.steps) for parent in parents]
         if self.rng.random() < self.crossover_probability:
             first = self.rng.randrange(self.state_length + 1)
             second = self.rng.randrange(first, self.state_length + 1)
@@ -182,7 +188,7 @@ class XCS:
             weights = []
             for rule in self.population:
                 vote = rule.action_set_size * rule.numerosity
-                if rule.experience > 20 and rule.fitness / rule.numerosity < 0.1 * average_fitness:
+                if rule.experience > self.deletion_threshold and rule.fitness / rule.numerosity < 0.1 * average_fitness:
                     vote *= average_fitness / max(rule.fitness / rule.numerosity, 1e-12)
                 weights.append(max(vote, 1e-12))
             chosen = self.rng.choices(self.population, weights=weights, k=1)[0]
@@ -190,8 +196,14 @@ class XCS:
             if chosen.numerosity == 0:
                 self.population.remove(chosen)
 
+    def stats(self):
+        total = sum((rule.numerosity for rule in self.population))
+        mean_experience = sum((rule.experience * rule.numerosity for rule in self.population)) / total if total else 0.0
+        experienced = sum((1 for rule in self.population if rule.experience > self.deletion_threshold))
+        return {'rules': len(self.population), 'numerosity': total, 'mean_experience': mean_experience, 'experienced': experienced}
+
     def save(self, path):
-        data = {'version': 1, 'state_length': self.state_length, 'steps': self.steps, 'parameters': {name: getattr(self, name) for name in ('max_population', 'epsilon', 'learning_rate', 'gamma', 'wildcard_probability', 'ga_threshold', 'crossover_probability', 'mutation_probability', 'error_threshold', 'accuracy_alpha', 'accuracy_nu')}, 'population': [asdict(rule) for rule in self.population]}
+        data = {'version': 1, 'state_length': self.state_length, 'steps': self.steps, 'parameters': {name: getattr(self, name) for name in ('max_population', 'epsilon', 'learning_rate', 'gamma', 'wildcard_probability', 'ga_threshold', 'crossover_probability', 'mutation_probability', 'error_threshold', 'accuracy_alpha', 'accuracy_nu', 'deletion_threshold')}, 'population': [asdict(rule) for rule in self.population]}
         Path(path).write_text(json.dumps(data, indent=2), encoding='utf-8')
 
     @classmethod

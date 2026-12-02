@@ -63,8 +63,31 @@ class TestClassifier(unittest.TestCase):
             self.assertTrue(all(r.numerosity >= 1 for r in agent.population))
             self.assertTrue(all(len(r.condition) == 8 for r in agent.population))
 
+    def test_covering_uses_match_set_size(self):
+        agent = XCS(3, seed=1)
+        agent.population = [Classifier("1##", 0, action_set_size=6.0, numerosity=2),
+                            Classifier("#0#", 1, action_set_size=3.0)]
+        agent.get_match_set("101")
+        covered = [r for r in agent.population if r.action in (2, 3)]
+        self.assertEqual(len(covered), 2)
+        self.assertTrue(all(r.action_set_size == 5.0 for r in covered))
+
+    def test_ga_children_keep_parent_set_size(self):
+        agent = XCS(4, seed=2, ga_threshold=0, mutation_probability=0, crossover_probability=0)
+        agent.population = [Classifier("####", 0, fitness=1.0, numerosity=3)]
+        agent.update("0101", 0, 1.0, None, True)
+        self.assertEqual(sum(r.numerosity for r in agent.population if r.action == 0), 5)
+        self.assertTrue(all(r.action_set_size == 3.0 for r in agent.population if r.action == 0))
+
+    def test_stats(self):
+        agent = XCS(3, deletion_threshold=1)
+        agent.population = [Classifier("1##", 0, experience=4, numerosity=3),
+                            Classifier("#0#", 1, experience=0)]
+        self.assertEqual(agent.stats(), {"rules": 2, "numerosity": 4, "mean_experience": 3.0, "experienced": 1})
+        self.assertEqual(XCS(3).stats()["mean_experience"], 0.0)
+
     def test_save_load(self):
-        agent = XCS(5, seed=1)
+        agent = XCS(5, seed=1, deletion_threshold=7)
         action = agent.select_action("01101")
         agent.update("01101", action, 5.0, None, True)
         with tempfile.TemporaryDirectory() as tmp:
@@ -74,6 +97,7 @@ class TestClassifier(unittest.TestCase):
             self.assertEqual(loaded.steps, agent.steps)
             self.assertEqual(loaded.population, agent.population)
             self.assertEqual(loaded.state_length, 5)
+            self.assertEqual(loaded.deletion_threshold, 7)
             self.assertIn(loaded.select_action("01101"), range(4))
 
     def test_bad_inputs_rejected(self):
