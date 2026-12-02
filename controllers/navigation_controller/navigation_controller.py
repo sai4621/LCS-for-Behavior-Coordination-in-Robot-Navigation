@@ -214,6 +214,7 @@ class NavigationController:
         self.running = False
         self.stop_motors()
         duration = self.robot.getTime() - self.start_time
+        pop = self.agent.stats() if self.agent is not None else {}
         row = {
             "wall_time": time.strftime("%Y-%m-%d %H:%M:%S"),
             "mode": self.cfg["mode"],
@@ -228,12 +229,18 @@ class NavigationController:
             "final_goal_distance": round(obs.goal_distance, 3) if obs else "",
             "total_reward": round(self.total_reward, 3),
             **{f"n_{name}": count for name, count in zip(ACTIONS, self.behavior_counts)},
+            "pop_rules": pop.get("rules", ""),
+            "pop_mean_experience": round(pop["mean_experience"], 2) if pop else "",
+            "pop_experienced": pop.get("experienced", ""),
         }
         self._append_log(row)
         self._save_agent()
         self._send({"type": "episode_end", **row})
         print(f"[nav] episode {self.episode_index} end | {outcome} after {duration:.1f}s, "
               f"path {self.path_length:.2f} m, reward {self.total_reward:.1f}", flush=True)
+        if pop:
+            print(f"[nav] population: {pop['rules']} rules ({pop['numerosity']} with copies), "
+                  f"mean experience {pop['mean_experience']:.1f}, {pop['experienced']} experienced", flush=True)
 
     def _append_log(self, row):
         path = self.cfg["log"]
