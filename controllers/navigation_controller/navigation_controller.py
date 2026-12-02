@@ -11,6 +11,7 @@ environment variables NAV_MODE / NAV_GOAL / ... which take precedence):
     collision=lidar|supervisor   who detects collisions; supervisor = the Supervisor's contact check
     progress=path|straight       reward progress along the shortest path (needs the Supervisor's map) or straight-line
     log=<path>            episode CSV                    (default logs/episodes.csv)
+    seeded=0|1            a new XCS population starts from the hand-written rules in seed_rules.py
 
 Every timestep: read LiDAR/GPS/IMU -> Observation -> run the active behavior.
 Every DECISION_INTERVAL (0.5 s): choose a behavior (baseline or XCS) and, in
@@ -44,6 +45,7 @@ import behaviors  # noqa: E402
 import reward  # noqa: E402
 import sensors  # noqa: E402
 from baseline import Baseline  # noqa: E402
+from seed_rules import SEED_RULES  # noqa: E402
 from start_goal import FreeSpace, PathDistance  # noqa: E402
 from xcs import ACTIONS, XCS  # noqa: E402
 
@@ -65,6 +67,7 @@ def parse_args(argv):
         "seed": "42",
         "collision": "lidar",
         "progress": "path",
+        "seeded": "0",
     }
     for arg in argv:
         if "=" in arg:
@@ -99,6 +102,7 @@ def parse_args(argv):
         "seed": int(cfg["seed"]),
         "collision": cfg["collision"],
         "progress": cfg["progress"],
+        "seeded": cfg["seeded"] in ("1", "true", "yes"),
     }
 
 
@@ -157,8 +161,13 @@ class NavigationController:
             return XCS.load(path, seed=self.cfg["seed"])
         if self.cfg["mode"] == "xcs_eval":
             raise FileNotFoundError(f"xcs_eval needs a trained population at {path}")
-        print("[nav] starting a new XCS population", flush=True)
-        return XCS(STATE_LENGTH, seed=self.cfg["seed"])
+        agent = XCS(STATE_LENGTH, seed=self.cfg["seed"])
+        if self.cfg["seeded"]:
+            agent.seed(SEED_RULES)
+            print(f"[nav] starting a new XCS population from {len(SEED_RULES)} hand-written rules", flush=True)
+        else:
+            print("[nav] starting a new XCS population", flush=True)
+        return agent
 
     def _save_agent(self):
         if self.agent is not None and self.cfg["mode"] == "xcs_train":

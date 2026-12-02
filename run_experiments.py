@@ -1,6 +1,7 @@
 """Run batches of episodes in Webots without the GUI.
 
     python3 run_experiments.py xcs_train --episodes 300 --seed 0 --out results/train
+    python3 run_experiments.py xcs_train --seeded --model models/seeded.json --seed 0 --out results/train_seeded
     python3 run_experiments.py baseline xcs_eval --episodes 50 --out results/eval
 
 Each mode gets its own Webots run on the same seeded start/goal pairs, so the
@@ -40,7 +41,7 @@ def webots_command(webots, world, gui=False):
     return [webots, "--batch", *view, "--stdout", "--stderr", str(world)]
 
 
-def run_env(mode, episodes, seed, log, model, base=None):
+def run_env(mode, episodes, seed, log, model, base=None, seeded=False):
     """Environment for one run. Other NAV_/SUP_ variables already set are passed through."""
     env = dict(os.environ if base is None else base)
     env.update({
@@ -51,6 +52,7 @@ def run_env(mode, episodes, seed, log, model, base=None):
         "SUP_SEED": str(seed),
         "SUP_EPISODES": str(episodes),
         "SUP_QUIT": "1",
+        "NAV_SEEDED": "1" if seeded else "0",
     })
     return env
 
@@ -91,6 +93,8 @@ def check_args(args):
     if "xcs_train" in args.modes and args.model.exists() and not args.resume:
         raise SystemExit(f"{args.model} already exists. Pass --resume to keep training it, "
                          "or pick a new --model for a fresh run")
+    if args.seeded and ("xcs_train" not in args.modes or args.resume):
+        raise SystemExit("--seeded only applies when xcs_train starts a new population")
     if "xcs_train" in args.modes and args.seed >= EVAL_SEED:
         print(f"warning: training on seed {args.seed}, which is in the evaluation range (>= {EVAL_SEED})")
     for mode in args.modes:
@@ -103,7 +107,7 @@ def run_mode(args, webots, mode):
     log = args.out / f"{mode}.csv"
     if log.exists():
         log.unlink()
-    env = run_env(mode, args.episodes, args.seed, log.resolve(), args.model.resolve())
+    env = run_env(mode, args.episodes, args.seed, log.resolve(), args.model.resolve(), seeded=args.seeded)
     started = time.time()
     with (args.out / f"{mode}.log").open("w", encoding="utf-8") as output:
         result = subprocess.run(webots_command(webots, args.world, args.gui), env=env, stdout=output,
@@ -124,6 +128,7 @@ def main(argv=None):
     parser.add_argument("--world", type=Path, default=ROOT / "worlds" / "maze_01.wbt")
     parser.add_argument("--model", type=Path, default=ROOT / "models" / "xcs_population.json")
     parser.add_argument("--resume", action="store_true", help="keep training an existing population")
+    parser.add_argument("--seeded", action="store_true", help="start a new population from the hand-written rules")
     parser.add_argument("--overwrite", action="store_true", help="replace existing CSVs in --out")
     parser.add_argument("--gui", action="store_true", help="watch it in real time instead")
     parser.add_argument("--time-limit", type=float, default=None, help="wall-clock seconds per mode")
