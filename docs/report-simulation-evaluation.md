@@ -1,12 +1,14 @@
 # Report draft: simulation, reward and evaluation
 
-Aaryan's sections of the Phase 2 report. Results are left until the full training run and the final evaluation are done.
+Aaryan's sections of the Phase 2 report. Results are left until the full experiment (`run_protocol.py`) is done.
 
 ## Simulation environment
 
 All experiments run in Webots R2025a with a TurtleBot3 Burger. The robot has an LDS-01 LiDAR, a GPS and an inertial unit. The GPS and IMU give the goal distance and bearing, and the LiDAR gives the five obstacle sectors used in the state. The simulation runs at the default 32 ms timestep. The controller picks a behavior every 0.5 s and runs it at every timestep in between.
 
-Training and evaluation use Maze A (`worlds/maze_01.wbt`). It's an 8 × 8 m arena with 0.4 m walls and 13 box obstacles forming corridors, dead ends and free-standing blocks, so the robot has to choose between heading straight for the goal and following a wall around something. The goal is a flat 0.5 × 0.5 m pad with no collision geometry, so the robot can drive onto it.
+XCS trains in Maze A (`worlds/maze_01.wbt`). It's an 8 × 8 m arena with 0.4 m walls and 13 box obstacles forming corridors, dead ends and free-standing blocks, so the robot has to choose between heading straight for the goal and following a wall around something. The goal is a flat 0.5 × 0.5 m pad with no collision geometry, so the robot can drive onto it.
+
+Maze B (`worlds/maze_02.wbt`) is used only for evaluation, to test the learned rules on a layout they never saw. It's the same size, with the same robot, goal pad and supervisor. Two long walls split it into three corridors, six shorter walls make dead ends and pockets, and eight blocks stand in the open. Maze B is easier than Maze A: over 200 random start/goal pairs, the shortest path averages 1.7 times the straight-line distance in Maze B and 2.4 times in Maze A. So a controller doing worse in Maze B points to a real generalization problem, but doing better may only reflect the easier layout. The comparison between controllers within each maze is fair either way.
 
 ## Episode management
 
@@ -66,12 +68,33 @@ The map is used **only to compute the reward**. The robot's state, and so XCS's 
 
 **Shaping.** The progress term is a form of potential-based reward shaping, with potential Φ(s) = −d_path(s). Shaping of the form γΦ(s′) − Φ(s) is known not to change which policy is optimal (Ng, Harada and Russell, 1999). We don't discount the next state's potential. Compared with exact potential-based shaping, that adds a per-step cost of 10 × (1 − γ) × d_path, which with γ = 0.95 is 0.5 per metre of remaining path. The effect is a mild extra push toward the goal; strictly, the guarantee no longer holds exactly. A straight-line version (`progress=straight`) is kept so the two can be compared.
 
+## Seeded XCS
+
+The proposal compares XCS starting from nothing with XCS starting from our hand-written rules. For the seeded version, `seed_rules.py` writes the baseline's rules as 19 XCS classifiers in the 15-bit state:
+
+1. Front sector near → AVOID_OBSTACLE.
+2. Wall-following, and the goal direction is far or clear → GO_TO_GOAL.
+3. Wall-following otherwise → keep following the same wall.
+4. Goal direction near or medium, or stuck with something ahead → follow the wall on that side (either side if neither is near).
+5. Otherwise → GO_TO_GOAL.
+
+These only approximate the baseline. The baseline remembers where wall-following started and how long it has gone on, and compares left and right distances directly. The state has none of that. It also has no band finer than "under 0.35 m", while the baseline avoids at 0.21 m ahead and 0.15 m on the diagonals.
+
+The rules overlap, so each rule's starting prediction is set by its priority (40 for avoidance down to 5 for the default), and the higher-priority behavior wins until learning changes it. XCS averages the predictions of overlapping rules that propose the *same* behavior, so those were written not to overlap. Seeded rules also start with full fitness, so the new rules XCS creates for unfamiliar states don't average their predictions away. Their experience starts at 5, so the first reward updates their predictions gradually instead of replacing them.
+
+With no training at all, the seeded rules reached the goal in 1 of 6 Maze A episodes (the baseline also 1 of 6) and 3 of 6 Maze B episodes (baseline 5 of 6), but collided in 2 of 6 Maze A episodes where the baseline didn't. The missing 0.15 m diagonal check is the likely cause. That matters when reading the seeded results: XCS starts from a rough copy of the baseline, not the baseline itself.
+
 ## Experimental setup
 
-Experiments run headless through `run_experiments.py`. Webots runs in fast mode with no rendering, at roughly 15–20× real time on a laptop. Each mode is a separate Webots run, and Webots closes itself after the last episode.
+Experiments run headless. Webots runs in fast mode with no rendering, at roughly 15–20× real time on a laptop. Each run is a separate Webots process, and Webots closes itself after the last episode. One command runs the whole experiment:
 
-- **Training.** XCS trains in `xcs_train` mode for N episodes on start/goal seeds below 1000. The population is saved after every episode.
-- **Evaluation.** The baseline and the trained XCS (`xcs_eval`, no exploration and no learning) each run the same N evaluation episodes from seed 1000. XCS never trained on these start/goal pairs.
+```
+python3 run_protocol.py --repeats 3 --train-episodes 300 --eval-episodes 50 --out results/final
+```
+
+- **Controllers.** The hand-written baseline, unseeded XCS and seeded XCS. All three use the same behaviors, sensing, decision interval and time limits.
+- **Training.** Each XCS variant trains three times in Maze A, on training seeds 0, 1 and 2. Training seed r sets both the start/goal sequence and XCS's own random seed, and all are below 1000. The population is saved after every episode.
+- **Evaluation.** The baseline and every trained population (`xcs_eval`, no exploration and no learning) run the same 50 episodes from seed 1000 in Maze A and again in Maze B. XCS never trained on these start/goal pairs, or on Maze B at all.
 - **Reproducibility.** Running the same mode twice from the same seed gives identical episode logs.
 
 ### Metrics and statistics
@@ -82,24 +105,48 @@ Experiments run headless through `run_experiments.py`. Webots runs in fast mode 
 - Mean ± standard deviation of total reward and of the number of behavior switches per episode.
 - Time to goal and path length, for successful episodes only.
 - The share of decisions spent in each behavior.
+- For each XCS variant, the mean ± standard deviation of these rates over its three training seeds. This shows how much the result depends on the particular training run.
 
 Both controllers face exactly the same episodes, so they are compared episode by episode rather than by their overall rates. Each episode falls into one of four groups: both reached the goal, only the baseline did, only XCS did, or neither did. An exact McNemar test on the two "only one did" counts tests whether one controller succeeds more often. Pairing removes the variation between easy and hard episodes, so it detects a real difference with far fewer episodes than comparing two independent rates.
 
-Graphs: outcome rates per controller, behavior usage, time to goal, and the XCS learning curve (rolling goal rate, collision rate and reward over training).
+Graphs: outcome rates per controller, behavior usage, time to goal, and a learning curve for each training run (rolling goal rate, collision rate and reward over training).
+
+## Checking the XCS implementation
+
+We wrote XCS ourselves, so `tools/xcs_vs_pypi.py` checks it against the PyPI `xcs` package on the boolean multiplexer, the standard XCS benchmark. Both get the same parameters and inputs and alternate explore and exploit trials as in Butz & Wilson. Subsumption is turned off in the package, since ours doesn't have it.
+
+| Problem | Implementation | Trials | Final exploit accuracy | Rules at the end |
+|---|---|---|---|---|
+| 6-bit multiplexer | ours | 10,000 | 100.0% ± 0.0% | 105 |
+| 6-bit multiplexer | PyPI `xcs` | 10,000 | 100.0% ± 0.1% | 109 |
+| 11-bit multiplexer | ours | 30,000 | 100.0% ± 0.1% | 336 |
+| 11-bit multiplexer | PyPI `xcs` | 30,000 | 100.0% ± 0.0% | 360 |
+
+Mean ± standard deviation over 5 seeds. Accuracy is over the last 500 exploit trials.
+
+Both solve both problems with about the same number of rules, and their learning curves stay close throughout (`results/xcs_check/learning_curves.png`). So our XCS learns like the reference implementation, and a poor result in the maze points to the task or the state encoding, not to a bug in XCS. Ours is also about twice as fast. Before the deletion fix, our first 300-episode maze run kept almost none of what it learned. That bug didn't show up in the unit tests, which is why the benchmark is worth having.
+
+## Changes from the proposal
+
+| | Proposal | What we did | Why |
+|---|---|---|---|
+| Goal radius | 0.15 m | 0.25 m | GO_TO_GOAL stops the robot once it's within 0.2 m of the goal, so it could never get within 0.15 m. 0.25 m matches the 0.5 m goal pad. |
+| Time limit | 300 s fixed | max(30 s, 2 × shortest path / 0.18 m/s) | A fixed limit is generous for close goals and tight for far ones. Scaling by the real path keeps a timeout meaning the same thing in every episode. |
+| Rewards | +1000 goal, −500 collision, −1 per decision, plus progress | +100 goal, −100 collision, −20 timeout, −0.1 per decision, plus 10 × path progress | See Reward for how the terms work. *TODO: why the scale changed from the proposal.* |
+| Progress | Toward the goal | Along the shortest path | Straight-line progress rewards driving into walls in a maze (see Reward). |
+| Localization | Wheel odometry | GPS and inertial unit | *TODO: confirm with Sai.* |
+| Map | No map | No map in the robot's decisions. The supervisor's map is used only to compute the reward. | Path-distance progress needs it. |
+| Random layouts | Random obstacles | Two fixed mazes, random start/goal pairs | Fixed layouts let every controller face exactly the same episodes. Maze B is the unseen layout. |
+| XCS | NumPy | Pure Python | Fast enough: one decision takes about 2 ms with 2000 rules. |
 
 ## Results
 
-*To be written after the full training run and evaluation.*
-
-```
-python3 run_experiments.py xcs_train --episodes 300 --seed 0 --out results/train
-python3 run_experiments.py baseline xcs_eval --episodes 50 --out results/eval
-python3 evaluate.py results/eval --train results/train/xcs_train.csv --out results/report
-```
+*To be written after `run_protocol.py` finishes. The tables are in `results/final/report_maze_a/summary.md` and `results/final/report_maze_b/summary.md`.*
 
 ## Limitations
 
 - **Perceptual aliasing.** The XCS state is 15 bits: five distance sectors with four levels each, goal bearing in four directions, a stuck bit and the active behavior. Very different places in the maze can map to the same state. For example, a corridor heading toward the goal and a dead end facing it can look identical, while the right behavior is different. XCS can only learn one action per state, so this limits how well any learned policy can do, whatever the training time.
 - **Episodes aren't fully independent.** A reset moves the robot and clears its physics, but the LiDAR turret and wheel joints keep some state, so each episode depends slightly on the ones before it. Results are still exactly reproducible for the same seed and number of episodes, which is why both controllers are always evaluated on the same sequence.
-- **One environment.** Training and evaluation both use Maze A, with different start/goal pairs. This tests generalization to new routes but not to a new layout. A second maze would be needed to answer the "unseen environments" part of the research question.
-- **Single training run.** Each result comes from one XCS training seed. Variation between training runs isn't measured unless several seeds are trained.
+- **One unseen layout, and an easier one.** Generalization is tested on a single new maze, Maze B, which is easier than Maze A (see Simulation environment).
+- **Three training seeds.** Each XCS variant is trained three times, enough to see whether results hold across runs but not to measure the spread precisely.
+- **Seeded rules are approximate.** The seeded rules are a rough copy of the baseline (see Seeded XCS), so "seeded vs unseeded" measures the value of *these* starting rules, not of the baseline's full logic.
