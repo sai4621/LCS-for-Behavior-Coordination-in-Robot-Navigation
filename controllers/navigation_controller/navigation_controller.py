@@ -369,7 +369,7 @@ class NavigationController:
         if self.reward_received:
             r = self.pending_reward
         else:
-            r = reward.step_reward(self.prev_progress_distance, self.progress_distance(obs), obs.stuck, outcome)
+            r = reward.step_reward(self.prev_progress_distance, self.progress_distance(obs), outcome)
         self.total_reward += r
         if self.agent is not None and self.cfg["mode"] == "xcs_train" and self.prev_state is not None:
             self.agent.update(self.prev_state, self.prev_action, r, None if done else state, done)

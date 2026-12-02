@@ -7,26 +7,23 @@ from start_goal import Box, FreeSpace, PathDistance
 
 class TestStepReward(unittest.TestCase):
     def test_outcomes(self):
-        self.assertEqual(step_reward(1.0, 0.9, outcome="goal"), 100.0)
-        self.assertEqual(step_reward(1.0, 0.9, outcome="collision"), -100.0)
-        self.assertEqual(step_reward(1.0, 0.9, outcome="timeout"), -20.0)
+        self.assertEqual(step_reward(1.0, 0.9, outcome="goal"), 1000.0)
+        self.assertEqual(step_reward(1.0, 0.9, outcome="collision"), -500.0)
+        self.assertEqual(step_reward(1.0, 0.9, outcome="timeout"), 0.0)
 
     def test_progress(self):
-        self.assertAlmostEqual(step_reward(2.0, 1.95), 0.4)
-        self.assertAlmostEqual(step_reward(1.95, 2.0), -0.6)
-
-    def test_stuck(self):
-        self.assertAlmostEqual(step_reward(2.0, 2.0, stuck=True), -1.1)
+        self.assertAlmostEqual(step_reward(2.0, 1.95), 4.0)
+        self.assertAlmostEqual(step_reward(1.95, 2.0), -6.0)
 
     def test_first_step_and_missing_distance(self):
         for prev, now in ((None, 2.0), (2.0, None), (math.inf, 2.0)):
-            self.assertAlmostEqual(step_reward(prev, now), -0.1)
+            self.assertAlmostEqual(step_reward(prev, now), -1.0)
 
     def test_jump_clipped(self):
-        self.assertAlmostEqual(step_reward(5.0, 1.0), 1.9)
+        self.assertAlmostEqual(step_reward(5.0, 1.0), 19.0)
 
     def test_unknown_outcome_is_a_normal_step(self):
-        self.assertAlmostEqual(step_reward(2.0, 2.0, outcome="done"), -0.1)
+        self.assertAlmostEqual(step_reward(2.0, 2.0, outcome="done"), -1.0)
 
 
 class TestPathProgress(unittest.TestCase):
@@ -45,7 +42,7 @@ class TestPathProgress(unittest.TestCase):
         before, after = (-0.5, -1.0), (-0.4, -1.05)
         straight = step_reward(math.dist(before, self.goal), math.dist(after, self.goal))
         path = step_reward(self.distance(before), self.distance(after))
-        self.assertGreater(straight, 0.5)
+        self.assertGreater(straight, 5.0)
         self.assertLess(path, 0.0)
 
     def test_heading_for_the_gap_is_progress(self):
@@ -53,7 +50,7 @@ class TestPathProgress(unittest.TestCase):
         straight = step_reward(math.dist(before, self.goal), math.dist(after, self.goal))
         path = step_reward(self.distance(before), self.distance(after))
         self.assertLess(straight, 0.0)
-        self.assertGreater(path, 0.5)
+        self.assertGreater(path, 5.0)
 
     def test_smooth(self):
         values = [self.distance((-1.0 + i * 0.01, -1.5)) for i in range(20)]
