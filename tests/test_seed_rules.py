@@ -62,7 +62,7 @@ class TestSeedRules(unittest.TestCase):
         s = state(F=0.2)
         self.agent.update(s, AVOID_OBSTACLE, 0.0, None, True)
         rule = next(r for r in self.agent.population if r.action == AVOID_OBSTACLE and r.matches(s))
-        self.assertAlmostEqual(rule.prediction, 32.0)
+        self.assertAlmostEqual(rule.prediction, 320.0)
 
     def test_bad_seed_rejected(self):
         with self.assertRaises(ValueError):

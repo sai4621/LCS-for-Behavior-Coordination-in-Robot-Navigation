@@ -146,10 +146,12 @@ The graphs need matplotlib (`pip install matplotlib`). `--no-plots` skips them.
 
 | Event | Reward |
 |---|---|
-| Goal | +100 |
-| Collision | −100 |
-| Timeout | −20 |
-| Otherwise | 10 x (progress toward the goal in m) − 0.1, and −1 more when stuck |
+| Goal | +1000 |
+| Collision | −500 |
+| Timeout | 0 |
+| Otherwise | 100 x (progress toward the goal in m) − 1 |
+
+These are the proposal's values. The proposal doesn't size the progress term; 100 per metre is up to about 9 per decision at cruise speed.
 
 Progress is measured along the shortest path through the maze, not in a straight line. With straight-line progress, driving into a wall that's between the robot and the goal scores well and following the wall around it scores badly, which is the opposite of what XCS needs to learn. Path progress rewards the detour.
 
@@ -159,7 +161,7 @@ How it works:
 - Progress is capped at 0.2 m per decision so a bad reading can't give a huge reward. The robot can only drive about 0.09 m in 0.5 s.
 - `progress=straight` on the robot uses straight-line distance instead, and so does a world with no map. This is useful for comparing the two in the report.
 
-The progress term is potential-based shaping (the potential is the negative path distance), so it shouldn't change which policy is best, only how fast XCS finds it. Strictly, that guarantee needs the next state's potential discounted by gamma (0.95). We don't discount it, which works out the same as an extra per-step cost of 10 x (1 − gamma) x the remaining path distance, so being far from the goal costs a bit more.
+The progress term is potential-based shaping (the potential is the negative path distance), so it shouldn't change which policy is best, only how fast XCS finds it. Strictly, that guarantee needs the next state's potential discounted by gamma (0.95). We don't discount it, which works out the same as an extra per-step cost of 100 x (1 − gamma) x the remaining path distance, so being far from the goal costs a bit more.
 
 Don't commit the `hidden ...` lines Webots adds to the TurtleBot when you save a world. They store the physics state of the robot's parts by index, and adding the LiDAR shifted those indexes, so the saved state ended up on the IMU and its heading was wrong.
 
