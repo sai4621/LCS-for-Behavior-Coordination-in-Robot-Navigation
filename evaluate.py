@@ -2,13 +2,15 @@
 
     python3 evaluate.py results/eval --train results/train/xcs_train.csv --out results/report
 
-Takes CSV files or folders of them (one mode per file). Prints a summary table,
-compares every pair of modes on the episodes they share, and writes
-summary.csv, summary.md and the graphs to --out. Graphs need matplotlib.
+Takes CSV files or folders of them (one run per file, named after the file).
+Prints a summary table, compares every pair of runs on the episodes they share,
+averages runs named <name>_r<N> (the same controller trained on different seeds),
+and writes summary.csv, summary.md and the graphs to --out. Graphs need matplotlib.
 """
 import argparse
 import csv
 import math
+import re
 import statistics
 import sys
 from pathlib import Path
@@ -17,10 +19,11 @@ OUTCOMES = ("goal", "collision", "timeout")
 BEHAVIORS = ("GO_TO_GOAL", "AVOID_OBSTACLE", "FOLLOW_LEFT_WALL", "FOLLOW_RIGHT_WALL")
 COLORS = {"goal": "#2a9d8f", "collision": "#e76f51", "timeout": "#adb5bd"}
 Z95 = 1.96
+REPEAT = re.compile(r"^(.+)_r\d+$")
 
 
 def load(paths):
-    """{mode: rows} from CSV files and folders of CSVs."""
+    """{name: rows} from CSV files and folders of CSVs, named after the file."""
     files = []
     for path in map(Path, paths):
         files.extend(sorted(path.glob("*.csv")) if path.is_dir() else [path])
@@ -30,7 +33,7 @@ def load(paths):
             rows = list(csv.DictReader(handle))
         if not rows or "outcome" not in rows[0]:
             continue
-        mode = rows[0].get("mode") or path.stem
+        mode = path.stem
         if mode in runs:
             mode = f"{mode} ({path.parent.name}/{path.stem})"
         runs[mode] = rows
@@ -152,6 +155,26 @@ def comparison_lines(runs):
     return lines
 
 
+def across_repeats(summaries):
+    """Mean ± std over training seeds for every <name>_r<N> group."""
+    groups = {}
+    for mode, s in summaries.items():
+        match = REPEAT.match(mode)
+        if match:
+            groups.setdefault(match.group(1), []).append(s)
+    return {name: {"repeats": len(group), **{o: mean_std([s[o]["rate"] for s in group]) for o in OUTCOMES},
+                   "reward": mean_std([s["reward"][0] for s in group])}
+            for name, group in groups.items()}
+
+
+def repeat_table(groups):
+    lines = [["controller", "training seeds", "goal", "collision", "timeout", "reward"]]
+    for name, g in groups.items():
+        lines.append([name, str(g["repeats"])] + [f"{g[o][0]:.0%} ± {g[o][1]:.0%}" for o in OUTCOMES]
+                     + [fmt_mean(g["reward"])])
+    return lines
+
+
 def plot_outcomes(summaries, path, plt):
     fig, ax = plt.subplots(figsize=(1.6 * len(summaries) + 2.5, 4))
     modes = list(summaries)
@@ -242,7 +265,7 @@ def write_summary_csv(summaries, path):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("results", nargs="+", help="episode CSVs or folders of them")
-    parser.add_argument("--train", type=Path, help="xcs_train CSV for the learning curve")
+    parser.add_argument("--train", nargs="+", help="xcs_train CSVs or folders of them for learning curves")
     parser.add_argument("--out", type=Path, default=Path("results") / "report")
     parser.add_argument("--window", type=int, default=20, help="rolling window for the learning curve")
     parser.add_argument("--no-plots", action="store_true")
@@ -254,8 +277,12 @@ def main(argv=None):
     summaries = {mode: summarize(rows) for mode, rows in runs.items()}
     lines = table(summaries)
     comparisons = comparison_lines(runs)
+    groups = across_repeats(summaries)
     print(plain(lines))
     print("rates are [95% CI], times and paths are for episodes that reached the goal\n")
+    if groups:
+        print(plain(repeat_table(groups)))
+        print("mean ± std over training seeds\n")
     for line in comparisons:
         print(line)
 
@@ -263,7 +290,10 @@ def main(argv=None):
     write_summary_csv(summaries, args.out / "summary.csv")
     with (args.out / "summary.md").open("w", encoding="utf-8") as handle:
         handle.write(markdown(lines) + "\n\nRates are shown with a 95% Wilson interval. Time and path are for "
-                     "episodes that reached the goal.\n\n" + "\n".join(f"- {line}" for line in comparisons) + "\n")
+                     "episodes that reached the goal.\n\n")
+        if groups:
+            handle.write("Across training seeds (mean ± std):\n\n" + markdown(repeat_table(groups)) + "\n\n")
+        handle.write("\n".join(f"- {line}" for line in comparisons) + "\n")
     if args.no_plots:
         return
     try:
@@ -276,10 +306,10 @@ def main(argv=None):
     plot_outcomes(summaries, args.out / "outcomes.png", plt)
     plot_behaviors(summaries, args.out / "behaviors.png", plt)
     plot_goal_times(runs, args.out / "goal_times.png", plt)
-    if args.train:
-        train = load([args.train])
-        if train:
-            plot_learning_curve(next(iter(train.values())), args.out / "learning_curve.png", plt, args.window)
+    train = load(args.train) if args.train else {}
+    for name, rows in train.items():
+        filename = "learning_curve.png" if len(train) == 1 else f"learning_curve_{name}.png"
+        plot_learning_curve(rows, args.out / filename, plt, args.window)
     print(f"\nwrote {args.out}")
 
 

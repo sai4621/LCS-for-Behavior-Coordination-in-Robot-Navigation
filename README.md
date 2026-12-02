@@ -46,6 +46,10 @@ python3 run_experiments.py baseline xcs_eval --episodes 50 --out results/eval
 python3 run_experiments.py baseline xcs_eval --episodes 50 --world worlds/maze_02.wbt --out results/eval_maze_b
 python3 evaluate.py results/eval --train results/train/xcs_train.csv --out results/report
 ```
+The whole experiment from the proposal (unseeded and seeded XCS on several training seeds, evaluated with the baseline on Maze A and Maze B) is one command. It skips runs that already finished, so it can be stopped and restarted:
+```
+python3 run_protocol.py --repeats 3 --train-episodes 300 --eval-episodes 50 --out results/final
+```
 Details: [docs/simulation.md](docs/simulation.md#batch-runs).
 
 Report draft (simulation, reward, evaluation): [docs/report-simulation-evaluation.md](docs/report-simulation-evaluation.md).
