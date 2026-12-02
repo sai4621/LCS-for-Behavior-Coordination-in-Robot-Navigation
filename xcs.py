@@ -95,6 +95,16 @@ class XCS:
                 return
         self.population.append(rule)
 
+    def seed(self, rules):
+        """Add hand-written (condition, action, prediction) rules to start learning from."""
+        for condition, action, prediction in rules:
+            if len(condition) != self.state_length or any((bit not in '01#' for bit in condition)):
+                raise ValueError(f'seed condition must be {self.state_length} characters of 0, 1 or #')
+            self._check_action(action)
+            # trusted from the start: full fitness so new covering rules don't dilute them, and past the
+            # 1/experience averaging so the first reward doesn't overwrite the prediction
+            self._insert(Classifier(condition=condition, action=action, prediction=float(prediction), fitness=1.0, experience=round(1 / self.learning_rate), timestamp=self.steps))
+
     def prediction_array(self, match_set):
         result = {}
         for action in range(len(ACTIONS)):

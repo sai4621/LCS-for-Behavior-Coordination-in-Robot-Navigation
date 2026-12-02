@@ -29,6 +29,8 @@ class TestCommand(unittest.TestCase):
         self.assertEqual((env["SUP_STARTS"], env["SUP_SEED"], env["SUP_EPISODES"], env["SUP_QUIT"]),
                          ("random", "1000", "20", "1"))
         self.assertEqual(env["SUP_MIN_DISTANCE"], "3")
+        self.assertEqual(env["NAV_SEEDED"], "0")
+        self.assertEqual(rx.run_env("xcs_train", 1, 0, "a.csv", "m.json", base={}, seeded=True)["NAV_SEEDED"], "1")
 
 
 class TestSummary(unittest.TestCase):
@@ -68,7 +70,8 @@ class TestArgs(unittest.TestCase):
 
     def args(self, modes, **kwargs):
         values = {"modes": modes, "episodes": 5, "seed": 1000, "out": self.out,
-                  "model": self.out / "pop.json", "resume": False, "overwrite": False}
+                  "model": self.out / "pop.json", "resume": False, "overwrite": False,
+                  "seeded": False}
         values.update(kwargs)
         return argparse.Namespace(**values)
 
@@ -89,6 +92,12 @@ class TestArgs(unittest.TestCase):
         with self.assertRaises(SystemExit):
             rx.check_args(self.args(["xcs_train"], seed=0))
         rx.check_args(self.args(["xcs_train"], seed=0, resume=True))
+
+    def test_seeded_needs_new_training(self):
+        rx.check_args(self.args(["xcs_train"], seed=0, seeded=True))
+        for modes, resume in ((["baseline"], False), (["xcs_train"], True)):
+            with self.assertRaises(SystemExit):
+                rx.check_args(self.args(modes, seed=0, seeded=True, resume=resume))
 
     def test_wont_overwrite(self):
         (self.out / "baseline.csv").write_text("x")
