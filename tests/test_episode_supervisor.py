@@ -321,13 +321,15 @@ class TestGoalAndTimeout(unittest.TestCase):
         self.robot.fields["translation"].value = [x, y, 0.01]
 
     def test_goal_reached(self):
-        self.move_robot(3.1, -2.9)
+        self.move_robot(3.1, -3.0)  # 0.13 m away
         self.assertTrue(self.sup.check_goal())
         self.assertEqual(sent(self.fake)[-1], {"type": "reward", "done": True, "outcome": "goal"})
         self.assertEqual(self.sup.outcomes["goal"], 1)
 
     def test_goal_not_reached(self):
         self.move_robot(3.0, -2.7)
+        self.assertFalse(self.sup.check_goal())
+        self.move_robot(3.0, -2.9)  # 0.18 m, inside the old 0.25 m radius
         self.assertFalse(self.sup.check_goal())
 
     def test_goal_reported_once(self):

@@ -6,7 +6,7 @@ Aaryan's sections of the Phase 2 report. Results are left until the full experim
 
 All experiments run in Webots R2025a with a TurtleBot3 Burger. The robot has an LDS-01 LiDAR, a GPS and an inertial unit. The GPS and IMU give the goal distance and bearing, and the LiDAR gives the five obstacle sectors used in the state. The simulation runs at the default 32 ms timestep. The controller picks a behavior every 0.5 s and runs it at every timestep in between.
 
-XCS trains in Maze A (`worlds/maze_01.wbt`). It's an 8 × 8 m arena with 0.4 m walls and 13 box obstacles forming corridors, dead ends and free-standing blocks, so the robot has to choose between heading straight for the goal and following a wall around something. The goal is a flat 0.5 × 0.5 m pad with no collision geometry, so the robot can drive onto it.
+XCS trains in Maze A (`worlds/maze_01.wbt`). It's an 8 × 8 m arena with 0.4 m walls and 13 box obstacles forming corridors, dead ends and free-standing blocks, so the robot has to choose between heading straight for the goal and following a wall around something. The goal is a flat 0.3 × 0.3 m pad with no collision geometry, so the robot can drive onto it.
 
 Maze B (`worlds/maze_02.wbt`) is used only for evaluation, to test the learned rules on a layout they never saw. It's the same size, with the same robot, goal pad and supervisor. Two long walls split it into three corridors, six shorter walls make dead ends and pockets, and eight blocks stand in the open. Maze B is easier than Maze A: over 200 random start/goal pairs, the shortest path averages 1.7 times the straight-line distance in Maze B and 2.4 times in Maze A. So a controller doing worse in Maze B points to a real generalization problem, but doing better may only reflect the easier layout. The comparison between controllers within each maze is fair either way.
 
@@ -17,7 +17,7 @@ Episodes are run by a separate supervisor controller that has full access to the
 At every timestep the supervisor checks, from the robot's true pose in the simulator:
 
 - **Collision:** any contact point between the robot and the world more than 5 mm above the floor. This catches the robot touching a wall or box anywhere on its body, while ignoring the wheels and caster on the floor.
-- **Goal:** the robot's centre is within 0.25 m of the goal.
+- **Goal:** the robot's centre is within 0.15 m of the goal, as in the proposal. GO_TO_GOAL keeps driving until it's within 0.1 m, so it always gets inside that radius.
 - **Timeout:** the episode's time limit has passed.
 
 It then tells the robot the episode is over and what the outcome was. The robot applies the final reward, makes its last XCS update, writes a row to its episode log, and replies. The supervisor then moves the robot to the next start pose, places the goal, resets the robot's physics, and starts the next episode. Checks are skipped for the first 0.1 s after a reset so contacts from the old pose can't end the new episode.
@@ -129,7 +129,6 @@ Both solve both problems with about the same number of rules, and their learning
 
 | | Proposal | What we did | Why |
 |---|---|---|---|
-| Goal radius | 0.15 m | 0.25 m | GO_TO_GOAL stops the robot once it's within 0.2 m of the goal, so it could never get within 0.15 m. 0.25 m matches the 0.5 m goal pad. |
 | Time limit | 300 s fixed | max(30 s, 2 × shortest path / 0.18 m/s) | A fixed limit is generous for close goals and tight for far ones. Scaling by the real path keeps a timeout meaning the same thing in every episode. |
 | Progress | Distance gained toward the goal | Distance gained along the shortest path, 100 per metre | Straight-line progress rewards driving into walls in a maze (see Reward). |
 | Localization | Wheel odometry | GPS and inertial unit | *TODO: confirm with Sai.* |

@@ -28,7 +28,7 @@ RectangleArena {
 DEF GOAL SolidBox {
   translation 3.2 -3.2 0.0025
   name "goal"
-  size 0.5 0.5 0.005
+  size 0.3 0.3 0.005
   enableBoundingObject FALSE
   appearance PBRAppearance {
     baseColor 0 1 0.0988022

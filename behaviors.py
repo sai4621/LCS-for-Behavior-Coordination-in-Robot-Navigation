@@ -31,7 +31,7 @@ CONFIG = {
     "slow_dist": 0.50,
     # GO_TO_GOAL
     "goal_kp": 1.5,           # w = kp * bearing
-    "goal_radius": 0.20,      # stop inside this distance
+    "goal_radius": 0.10,      # stop inside this distance, inside the 0.15 m goal radius
     "goal_slow_dist": 0.40,   # slow down when closer than this
     # AVOID_OBSTACLE
     "avoid_kp": 1.5,          # w = kp * (left_space - right_space)
