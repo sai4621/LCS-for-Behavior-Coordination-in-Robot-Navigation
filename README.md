@@ -49,6 +49,9 @@ Details: [docs/simulation.md](docs/simulation.md#batch-runs).
 
 Report draft (simulation, reward, evaluation): [docs/report-simulation-evaluation.md](docs/report-simulation-evaluation.md).
 
+## XCS check
+`tools/xcs_vs_pypi.py` checks our XCS against the PyPI `xcs` package on the 6- and 11-bit multiplexer (`pip install xcs`, then `python3 tools/xcs_vs_pypi.py`). Results are in `results/xcs_check/`.
+
 ## Tests
 ```
 python3 -m unittest discover -s tests
