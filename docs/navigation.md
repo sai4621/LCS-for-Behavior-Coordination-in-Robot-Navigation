@@ -54,7 +54,7 @@ preserved. All behaviors are **stateless**, so any behavior can be selected at a
 
 | ID | Behavior | Control law |
 |---|---|---|
-| 0 | GO_TO_GOAL | ω = 1.5·bearing (clamped ±2 rad/s). v = 0.18·max(0, cos bearing), slowed near the goal and when something is ahead (0 at 0.15 m, full speed from 0.5 m). Stops inside 0.2 m of the goal. |
+| 0 | GO_TO_GOAL | ω = 1.5·bearing (clamped ±2 rad/s). v = 0.18·max(0, cos bearing), slowed near the goal and when something is ahead (0 at 0.15 m, full speed from 0.5 m). Stops inside 0.1 m of the goal, so it always gets inside the 0.15 m goal radius. |
 | 1 | AVOID_OBSTACLE | Turn toward the side with more space: ω = 1.5·(min(FL,L) − min(FR,R)), at least ±1 rad/s when facing something. Back up at 0.05 m/s if F < 0.20 m, rotate in place if F < 0.35 m, otherwise creep at half speed. |
 | 2 | FOLLOW_LEFT_WALL | Wall distance = min(L, 0.7·FL). P-control to 0.35 m (kp = 3). If F < 0.40 m (inside corner), rotate right in place. If the wall is > 1.0 m away (outside corner or lost), curve left to find it. |
 | 3 | FOLLOW_RIGHT_WALL | Mirror image of 2. |
@@ -136,7 +136,7 @@ Each timestep:
 3. Apply the chosen behavior's wheel speeds.
 
 Without a Supervisor (`supervisor=0`), the controller ends the episode itself:
-- **goal**: within 0.25 m of the goal
+- **goal**: within 0.15 m of the goal
 - **collision**: LiDAR reading < 0.13 m
 - **timeout**
 
