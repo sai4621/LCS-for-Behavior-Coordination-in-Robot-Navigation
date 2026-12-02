@@ -41,7 +41,7 @@ def webots_command(webots, world, gui=False):
     return [webots, "--batch", *view, "--stdout", "--stderr", str(world)]
 
 
-def run_env(mode, episodes, seed, log, model, base=None, seeded=False):
+def run_env(mode, episodes, seed, log, model, base=None, seeded=False, xcs_seed=None):
     """Environment for one run. Other NAV_/SUP_ variables already set are passed through."""
     env = dict(os.environ if base is None else base)
     env.update({
@@ -54,6 +54,8 @@ def run_env(mode, episodes, seed, log, model, base=None, seeded=False):
         "SUP_QUIT": "1",
         "NAV_SEEDED": "1" if seeded else "0",
     })
+    if xcs_seed is not None:
+        env["NAV_SEED"] = str(xcs_seed)
     return env
 
 
@@ -97,25 +99,29 @@ def check_args(args):
         raise SystemExit("--seeded only applies when xcs_train starts a new population")
     if "xcs_train" in args.modes and args.seed >= EVAL_SEED:
         print(f"warning: training on seed {args.seed}, which is in the evaluation range (>= {EVAL_SEED})")
+    if args.name and len(args.modes) != 1:
+        raise SystemExit("--name only works with a single mode")
     for mode in args.modes:
-        log = args.out / f"{mode}.csv"
+        log = args.out / f"{args.name or mode}.csv"
         if log.exists() and not args.overwrite:
             raise SystemExit(f"{log} already exists, pass --overwrite to replace it")
 
 
 def run_mode(args, webots, mode):
-    log = args.out / f"{mode}.csv"
+    name = args.name or mode
+    log = args.out / f"{name}.csv"
     if log.exists():
         log.unlink()
-    env = run_env(mode, args.episodes, args.seed, log.resolve(), args.model.resolve(), seeded=args.seeded)
+    env = run_env(mode, args.episodes, args.seed, log.resolve(), args.model.resolve(), seeded=args.seeded,
+                  xcs_seed=args.xcs_seed)
     started = time.time()
-    with (args.out / f"{mode}.log").open("w", encoding="utf-8") as output:
+    with (args.out / f"{name}.log").open("w", encoding="utf-8") as output:
         result = subprocess.run(webots_command(webots, args.world, args.gui), env=env, stdout=output,
                                 stderr=subprocess.STDOUT, timeout=args.time_limit)
     rows = read_rows(log)
-    print(f"{mode}: {len(rows)}/{args.episodes} episodes in {time.time() - started:.0f}s", flush=True)
+    print(f"{name}: {len(rows)}/{args.episodes} episodes in {time.time() - started:.0f}s", flush=True)
     if result.returncode != 0 or len(rows) != args.episodes:
-        raise SystemExit(f"{mode} run failed (exit code {result.returncode}), see {args.out / (mode + '.log')}")
+        raise SystemExit(f"{name} run failed (exit code {result.returncode}), see {args.out / (name + '.log')}")
     return rows
 
 
@@ -129,6 +135,8 @@ def main(argv=None):
     parser.add_argument("--model", type=Path, default=ROOT / "models" / "xcs_population.json")
     parser.add_argument("--resume", action="store_true", help="keep training an existing population")
     parser.add_argument("--seeded", action="store_true", help="start a new population from the hand-written rules")
+    parser.add_argument("--xcs-seed", type=int, default=None, help="XCS random seed (default: the controller's)")
+    parser.add_argument("--name", help="file name for the CSV and log instead of the mode (single mode only)")
     parser.add_argument("--overwrite", action="store_true", help="replace existing CSVs in --out")
     parser.add_argument("--gui", action="store_true", help="watch it in real time instead")
     parser.add_argument("--time-limit", type=float, default=None, help="wall-clock seconds per mode")
@@ -139,7 +147,7 @@ def main(argv=None):
 
     summaries = {}
     for mode in args.modes:
-        summaries[mode] = summarize(run_mode(args, webots, mode))
+        summaries[args.name or mode] = summarize(run_mode(args, webots, mode))
     print()
     for mode, summary in summaries.items():
         print(format_summary(mode, summary))
