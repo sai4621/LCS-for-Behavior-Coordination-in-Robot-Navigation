@@ -50,7 +50,7 @@ from start_goal import FreeSpace, PathDistance  # noqa: E402
 from xcs import ACTIONS, XCS  # noqa: E402
 
 DECISION_INTERVAL = 0.5     # s, shared team agreement
-GOAL_REACHED_DIST = 0.25    # m, local fallback goal check
+GOAL_REACHED_DIST = 0.15    # m, local fallback goal check
 COLLISION_DIST = 0.13       # m, LiDAR reading this close = collision (Burger radius ~0.09 m + margin)
 STATE_LENGTH = 15
 
