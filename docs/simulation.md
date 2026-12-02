@@ -8,7 +8,7 @@ Owner: Aaryan.
 
 World setup:
 - The TurtleBot is `DEF TURTLEBOT` (required).
-- The Maze A goal pad is `DEF GOAL`. `navigation_arena.wbt` doesn't have one.
+- The goal pad is `DEF GOAL` in both mazes. `navigation_arena.wbt` doesn't have one.
 - The supervisor node is at the bottom of each world file. Its emitter is on channel 1 (robot receiver) and its receiver is on channel 2 (robot emitter), using the message format in [navigation.md](navigation.md).
 
 ## Ending episodes
@@ -71,6 +71,15 @@ Both worlds set `collision=supervisor` on the robot, which turns off the control
 
 The goal pad in Maze A is now 0.5 x 0.5 m (the size of the 0.25 m goal radius), 5 mm tall, and has no bounding object. Before, it was a solid 1 m box 5 cm tall that the robot couldn't climb, so it stopped at the edge about 0.55 m from the goal and could never finish an episode.
 
+## Mazes
+
+| World | Use | Layout |
+|---|---|---|
+| `maze_01.wbt` (Maze A) | training, and evaluation on new start/goal pairs | serpentine: one long vertical wall and four horizontal walls, 8 small boxes |
+| `maze_02.wbt` (Maze B) | evaluation only, never trained on | two long vertical walls dividing the arena into three corridors, 6 shorter walls making dead ends and pockets, 8 blocks |
+
+Both are 8 x 8 m with the same wall height, robot and supervisor setup. On 200 random start/goal pairs the shortest path is on average 2.4x the straight-line distance in Maze A and 1.7x in Maze B, so Maze B is a new layout but an easier one. Keep that in mind when comparing results between them.
+
 ## Batch runs
 
 `run_experiments.py` runs whole batches of episodes headless and fast, one Webots run per mode, all on the same seeded start/goal pairs:
@@ -84,6 +93,7 @@ python3 run_experiments.py baseline xcs_eval --episodes 50 --out results/eval
 - Seeds 1000 and up are the evaluation set (the default seed is 1000). Train on seeds below 1000 so XCS is never evaluated on pairs it trained on.
 - `xcs_train` won't touch an existing `--model` unless you pass `--resume`, so a fresh training run can't accidentally continue an old one. `xcs_eval` needs a trained model.
 - It won't overwrite CSVs in `--out` unless you pass `--overwrite`.
+- `--world worlds/maze_02.wbt` runs on Maze B instead of Maze A.
 - `--gui` runs it in real time with the 3D view, for watching a batch.
 - Webots is found at `/Applications/Webots.app` on a Mac, on `PATH`, or from `WEBOTS=/path/to/webots`. Any other `NAV_` / `SUP_` variable you set (e.g. `SUP_MIN_DISTANCE=3`) is passed through.
 
