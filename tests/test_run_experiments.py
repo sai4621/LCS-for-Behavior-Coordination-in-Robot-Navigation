@@ -31,6 +31,8 @@ class TestCommand(unittest.TestCase):
         self.assertEqual(env["SUP_MIN_DISTANCE"], "3")
         self.assertEqual(env["NAV_SEEDED"], "0")
         self.assertEqual(rx.run_env("xcs_train", 1, 0, "a.csv", "m.json", base={}, seeded=True)["NAV_SEEDED"], "1")
+        self.assertNotIn("NAV_SEED", env)
+        self.assertEqual(rx.run_env("xcs_train", 1, 0, "a.csv", "m.json", base={}, xcs_seed=3)["NAV_SEED"], "3")
 
 
 class TestSummary(unittest.TestCase):
@@ -71,7 +73,7 @@ class TestArgs(unittest.TestCase):
     def args(self, modes, **kwargs):
         values = {"modes": modes, "episodes": 5, "seed": 1000, "out": self.out,
                   "model": self.out / "pop.json", "resume": False, "overwrite": False,
-                  "seeded": False}
+                  "seeded": False, "name": None}
         values.update(kwargs)
         return argparse.Namespace(**values)
 
@@ -98,6 +100,15 @@ class TestArgs(unittest.TestCase):
         for modes, resume in ((["baseline"], False), (["xcs_train"], True)):
             with self.assertRaises(SystemExit):
                 rx.check_args(self.args(modes, seed=0, seeded=True, resume=resume))
+
+    def test_name(self):
+        (self.out / "baseline.csv").write_text("x")
+        rx.check_args(self.args(["baseline"], name="other"))
+        with self.assertRaises(SystemExit):
+            rx.check_args(self.args(["baseline", "xcs_eval"], name="other"))
+        (self.out / "other.csv").write_text("x")
+        with self.assertRaises(SystemExit):
+            rx.check_args(self.args(["baseline"], name="other"))
 
     def test_wont_overwrite(self):
         (self.out / "baseline.csv").write_text("x")

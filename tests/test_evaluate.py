@@ -105,6 +105,24 @@ class TestMain(unittest.TestCase):
             for name in ("outcomes.png", "behaviors.png", "goal_times.png", "learning_curve.png"):
                 self.assertTrue((out / name).exists(), name)
 
+    def test_repeats_are_averaged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            write(tmp / "baseline.csv", [row("baseline", i, "timeout") for i in range(1, 5)])
+            write(tmp / "seeded_r0.csv", [row("xcs_eval", i, "goal") for i in range(1, 5)])
+            write(tmp / "seeded_r1.csv", [row("xcs_eval", i, "goal" if i <= 2 else "collision") for i in range(1, 5)])
+            for i in range(2):
+                write(tmp / f"train_r{i}.csv", [row("xcs_train", j, "goal") for j in range(1, 5)])
+            out = tmp / "report"
+            with redirect_stdout(io.StringIO()) as printed:
+                ev.main([str(tmp / f) for f in ("baseline.csv", "seeded_r0.csv", "seeded_r1.csv")]
+                        + ["--train", str(tmp / "train_r0.csv"), str(tmp / "train_r1.csv"), "--out", str(out)])
+            self.assertIn("only seeded_r0 4", printed.getvalue())
+            self.assertIn("| seeded | 2 | 75% ± 35% | 25% ± 35% | 0% ± 0% |", (out / "summary.md").read_text())
+            self.assertNotIn("| baseline | 1 |", (out / "summary.md").read_text().split("Across")[1])
+            for name in ("learning_curve_train_r0.png", "learning_curve_train_r1.png"):
+                self.assertTrue((out / name).exists(), name)
+
     def test_no_csvs(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(SystemExit):

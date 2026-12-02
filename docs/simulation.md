@@ -97,6 +97,18 @@ python3 run_experiments.py baseline xcs_eval --episodes 50 --out results/eval
 - `--gui` runs it in real time with the 3D view, for watching a batch.
 - Webots is found at `/Applications/Webots.app` on a Mac, on `PATH`, or from `WEBOTS=/path/to/webots`. Any other `NAV_` / `SUP_` variable you set (e.g. `SUP_MIN_DISTANCE=3`) is passed through.
 
+`--name` names the CSV and log after something other than the mode (`--name seeded_r0` writes `seeded_r0.csv`), and `--xcs-seed` sets XCS's own random seed.
+
+`run_protocol.py` runs the whole experiment with those:
+
+1. Trains unseeded and seeded XCS on Maze A once per training seed. Repeat r uses start/goal seed r and XCS seed r, and is saved as `<out>/models/<variant>_r<r>.json`.
+2. Evaluates the baseline and every trained population on seed 1000 in Maze A and Maze B.
+3. Runs `evaluate.py` on each maze into `<out>/report_maze_a/` and `<out>/report_maze_b/`.
+
+With `--repeats 3`, 300 training episodes and 50 evaluation episodes that's 6 training runs and 14 evaluation runs. Runs that already finished are skipped, and an unfinished one starts over, so it can be stopped and started again. `--dry-run` prints the runs without starting them.
+
+`evaluate.py` labels each run by its file name, and averages runs named `<name>_r<N>` into a mean ± std over training seeds. `--train` takes several training CSVs or a folder and draws a learning curve for each.
+
 The same seed gives exactly the same results run to run (checked by running the baseline twice and comparing the CSVs). Each episode does depend a little on the ones before it, because the LiDAR turret and wheel joints keep their state across resets, so compare modes over the same number of episodes from the same seed.
 
 ## Evaluation
