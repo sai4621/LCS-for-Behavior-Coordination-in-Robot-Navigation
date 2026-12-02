@@ -25,7 +25,7 @@ OPEN = "1#"         # far or clear
 FOLLOWING = "1#"    # active behavior is FOLLOW_LEFT_WALL (10) or FOLLOW_RIGHT_WALL (11)
 NOT_FOLLOWING = "0#"
 
-EMERGENCY, LEAVE, KEEP, START, DEFAULT = 40.0, 30.0, 20.0, 10.0, 5.0
+EMERGENCY, LEAVE, KEEP, START, DEFAULT = 400.0, 300.0, 200.0, 100.0, 50.0  # on the reward scale (goal +1000)
 
 
 def condition(F="##", FL="##", FR="##", L="##", R="##", goal="##", stuck="#", active="##"):
@@ -50,8 +50,8 @@ def _rules():
     # goal ahead but blocked, or stuck with something ahead: wall on the nearer side, either if no side is near
     for front, stuck in ((BLOCKED, "#"), (FAR, "1")):
         rules += [
-            (condition(F=front, FL=BLOCKED, goal=ahead, stuck=stuck, active=NOT_FOLLOWING), FOLLOW_LEFT_WALL, START + 1),
-            (condition(F=front, FR=BLOCKED, goal=ahead, stuck=stuck, active=NOT_FOLLOWING), FOLLOW_RIGHT_WALL, START + 1),
+            (condition(F=front, FL=BLOCKED, goal=ahead, stuck=stuck, active=NOT_FOLLOWING), FOLLOW_LEFT_WALL, START + 10),
+            (condition(F=front, FR=BLOCKED, goal=ahead, stuck=stuck, active=NOT_FOLLOWING), FOLLOW_RIGHT_WALL, START + 10),
             (condition(F=front, goal=ahead, stuck=stuck, active=NOT_FOLLOWING), FOLLOW_LEFT_WALL, START),
             (condition(F=front, goal=ahead, stuck=stuck, active=NOT_FOLLOWING), FOLLOW_RIGHT_WALL, START),
         ]

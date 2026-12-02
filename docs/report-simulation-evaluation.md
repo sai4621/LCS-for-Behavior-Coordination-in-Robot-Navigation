@@ -52,13 +52,12 @@ The baseline and XCS are both scored with the same reward function (`reward.py`)
 
 | Event | Reward |
 |---|---|
-| Goal reached | +100 |
-| Collision | −100 |
-| Timeout | −20 |
-| Every other decision | 10 × (progress toward the goal, m) − 0.1 |
-| Stuck (less than 5 cm of progress in 5 s) | −1 extra |
+| Goal reached | +1000 |
+| Collision | −500 |
+| Timeout | 0 (the episode just ends) |
+| Every other decision | 100 × (progress toward the goal, m) − 1 |
 
-The terminal rewards make reaching the goal and avoiding collisions the main objective. The −0.1 per decision rewards getting there sooner. A timeout is punished less than a collision, so exploring safely is better than crashing.
+These are the values from the proposal: +1000 for the goal, −500 for a collision, −1 per decision so the robot knows it's on a time crunch, and a smaller positive reward for distance gained. The proposal didn't size the progress term. 100 per metre gives up to about 9 per decision at cruise speed, more than the step cost but small next to the goal reward. Summed over an episode it comes to 100 × (starting path distance − final path distance), which can be as large as the goal reward itself, but it depends only on where the robot starts and ends, not on the route, so it doesn't favor one route over another. A loss of distance counts as negative progress. Rewarding only gains would let the robot earn reward by moving back and forth.
 
 **Progress along the shortest path.** The obvious progress measure is the change in straight-line distance to the goal. In a maze that measure is misleading. When a wall is between the robot and the goal, driving into the wall reduces the straight-line distance and gets rewarded, while following the wall around it increases the distance and gets punished. That is the opposite of what XCS needs to learn, and it hits exactly the situations where the wall-following behaviors matter.
 
@@ -66,7 +65,7 @@ So progress is measured as the change in **path distance**: the length of the sh
 
 The map is used **only to compute the reward**. The robot's state, and so XCS's decisions, still come only from its own sensors. Only the training signal uses privileged information.
 
-**Shaping.** The progress term is a form of potential-based reward shaping, with potential Φ(s) = −d_path(s). Shaping of the form γΦ(s′) − Φ(s) is known not to change which policy is optimal (Ng, Harada and Russell, 1999). We don't discount the next state's potential. Compared with exact potential-based shaping, that adds a per-step cost of 10 × (1 − γ) × d_path, which with γ = 0.95 is 0.5 per metre of remaining path. The effect is a mild extra push toward the goal; strictly, the guarantee no longer holds exactly. A straight-line version (`progress=straight`) is kept so the two can be compared.
+**Shaping.** The progress term is a form of potential-based reward shaping, with potential Φ(s) = −d_path(s). Shaping of the form γΦ(s′) − Φ(s) is known not to change which policy is optimal (Ng, Harada and Russell, 1999). We don't discount the next state's potential. Compared with exact potential-based shaping, that adds a per-step cost of 100 × (1 − γ) × d_path, which with γ = 0.95 is 5 per metre of remaining path. The effect is a mild extra push toward the goal; strictly, the guarantee no longer holds exactly. A straight-line version (`progress=straight`) is kept so the two can be compared.
 
 ## Seeded XCS
 
@@ -80,7 +79,7 @@ The proposal compares XCS starting from nothing with XCS starting from our hand-
 
 These only approximate the baseline. The baseline remembers where wall-following started and how long it has gone on, and compares left and right distances directly. The state has none of that. It also has no band finer than "under 0.35 m", while the baseline avoids at 0.21 m ahead and 0.15 m on the diagonals.
 
-The rules overlap, so each rule's starting prediction is set by its priority (40 for avoidance down to 5 for the default), and the higher-priority behavior wins until learning changes it. XCS averages the predictions of overlapping rules that propose the *same* behavior, so those were written not to overlap. Seeded rules also start with full fitness, so the new rules XCS creates for unfamiliar states don't average their predictions away. Their experience starts at 5, so the first reward updates their predictions gradually instead of replacing them.
+The rules overlap, so each rule's starting prediction is set by its priority (400 for avoidance down to 50 for the default, on the same scale as the +1000 goal reward), and the higher-priority behavior wins until learning changes it. XCS averages the predictions of overlapping rules that propose the *same* behavior, so those were written not to overlap. Seeded rules also start with full fitness, so the new rules XCS creates for unfamiliar states don't average their predictions away. Their experience starts at 5, so the first reward updates their predictions gradually instead of replacing them.
 
 With no training at all, the seeded rules reached the goal in 1 of 6 Maze A episodes (the baseline also 1 of 6) and 3 of 6 Maze B episodes (baseline 5 of 6), but collided in 2 of 6 Maze A episodes where the baseline didn't. The missing 0.15 m diagonal check is the likely cause. That matters when reading the seeded results: XCS starts from a rough copy of the baseline, not the baseline itself.
 
@@ -132,8 +131,7 @@ Both solve both problems with about the same number of rules, and their learning
 |---|---|---|---|
 | Goal radius | 0.15 m | 0.25 m | GO_TO_GOAL stops the robot once it's within 0.2 m of the goal, so it could never get within 0.15 m. 0.25 m matches the 0.5 m goal pad. |
 | Time limit | 300 s fixed | max(30 s, 2 × shortest path / 0.18 m/s) | A fixed limit is generous for close goals and tight for far ones. Scaling by the real path keeps a timeout meaning the same thing in every episode. |
-| Rewards | +1000 goal, −500 collision, −1 per decision, plus progress | +100 goal, −100 collision, −20 timeout, −0.1 per decision, plus 10 × path progress | See Reward for how the terms work. *TODO: why the scale changed from the proposal.* |
-| Progress | Toward the goal | Along the shortest path | Straight-line progress rewards driving into walls in a maze (see Reward). |
+| Progress | Distance gained toward the goal | Distance gained along the shortest path, 100 per metre | Straight-line progress rewards driving into walls in a maze (see Reward). |
 | Localization | Wheel odometry | GPS and inertial unit | *TODO: confirm with Sai.* |
 | Map | No map | No map in the robot's decisions. The supervisor's map is used only to compute the reward. | Path-distance progress needs it. |
 | Random layouts | Random obstacles | Two fixed mazes, random start/goal pairs | Fixed layouts let every controller face exactly the same episodes. Maze B is the unseen layout. |
