@@ -131,7 +131,7 @@ Both solve both problems with about the same number of rules, and their learning
 |---|---|---|---|
 | Time limit | 300 s fixed | max(30 s, 2 × shortest path / 0.18 m/s) | A fixed limit is generous for close goals and tight for far ones. Scaling by the real path keeps a timeout meaning the same thing in every episode. |
 | Progress | Distance gained toward the goal | Distance gained along the shortest path, 100 per metre | Straight-line progress rewards driving into walls in a maze (see Reward). |
-| Localization | Wheel odometry | GPS and inertial unit | *TODO: confirm with Sai.* |
+| Localization | Wheel odometry | GPS and inertial unit, no noise | The robot gets its exact pose, which the proposal also assumed ("the robot knows its own pose"). Odometry drifts with distance and would add the same noise to the goal bearing and stuck flag of every controller, which isn't what we're testing. GPS doesn't work indoors, so this is a simulation shortcut. |
 | Map | No map | No map in the robot's decisions. The supervisor's map is used only to compute the reward. | Path-distance progress needs it. |
 | Random layouts | Random obstacles | Two fixed mazes, random start/goal pairs | Fixed layouts let every controller face exactly the same episodes. Maze B is the unseen layout. |
 | XCS | NumPy | Pure Python | Fast enough: one decision takes about 2 ms with 2000 rules. |
