@@ -18,6 +18,8 @@ import sys
 import time
 from pathlib import Path
 
+from xcs import parse_parameters
+
 ROOT = Path(__file__).resolve().parent
 MODES = ("baseline", "xcs_train", "xcs_eval")
 OUTCOMES = ("goal", "collision", "timeout")
@@ -41,7 +43,7 @@ def webots_command(webots, world, gui=False):
     return [webots, "--batch", *view, "--stdout", "--stderr", str(world)]
 
 
-def run_env(mode, episodes, seed, log, model, base=None, seeded=False, xcs_seed=None, blocks="random"):
+def run_env(mode, episodes, seed, log, model, base=None, seeded=False, xcs_seed=None, blocks="random", xcs=""):
     """Environment for one run. Other NAV_/SUP_ variables already set are passed through."""
     env = dict(os.environ if base is None else base)
     env.update({
@@ -57,6 +59,8 @@ def run_env(mode, episodes, seed, log, model, base=None, seeded=False, xcs_seed=
     })
     if xcs_seed is not None:
         env["NAV_SEED"] = str(xcs_seed)
+    if xcs:
+        env["NAV_XCS"] = xcs
     return env
 
 
@@ -98,6 +102,13 @@ def check_args(args):
                          "or pick a new --model for a fresh run")
     if args.seeded and ("xcs_train" not in args.modes or args.resume):
         raise SystemExit("--seeded only applies when xcs_train starts a new population")
+    if args.xcs:
+        if "xcs_train" not in args.modes or args.resume:
+            raise SystemExit("--xcs only applies when xcs_train starts a new population")
+        try:
+            parse_parameters(args.xcs)
+        except ValueError as error:
+            raise SystemExit(f"--xcs: {error}")
     if "xcs_train" in args.modes and args.seed >= EVAL_SEED:
         print(f"warning: training on seed {args.seed}, which is in the evaluation range (>= {EVAL_SEED})")
     if args.name and len(args.modes) != 1:
@@ -114,7 +125,7 @@ def run_mode(args, webots, mode):
     if log.exists():
         log.unlink()
     env = run_env(mode, args.episodes, args.seed, log.resolve(), args.model.resolve(), seeded=args.seeded,
-                  xcs_seed=args.xcs_seed, blocks="fixed" if args.fixed_blocks else "random")
+                  xcs_seed=args.xcs_seed, blocks="fixed" if args.fixed_blocks else "random", xcs=args.xcs)
     started = time.time()
     with (args.out / f"{name}.log").open("w", encoding="utf-8") as output:
         result = subprocess.run(webots_command(webots, args.world, args.gui), env=env, stdout=output,
@@ -136,6 +147,7 @@ def main(argv=None):
     parser.add_argument("--model", type=Path, default=ROOT / "models" / "xcs_population.json")
     parser.add_argument("--resume", action="store_true", help="keep training an existing population")
     parser.add_argument("--seeded", action="store_true", help="start a new population from the hand-written rules")
+    parser.add_argument("--xcs", default="", help="settings for a new XCS population, e.g. gamma=0.8,error_threshold=5")
     parser.add_argument("--xcs-seed", type=int, default=None, help="XCS random seed (default: the controller's)")
     parser.add_argument("--fixed-blocks", action="store_true", help="keep the blocks where the world puts them")
     parser.add_argument("--name", help="file name for the CSV and log instead of the mode (single mode only)")

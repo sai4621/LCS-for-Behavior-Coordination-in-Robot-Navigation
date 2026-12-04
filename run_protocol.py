@@ -24,7 +24,7 @@ VARIANTS = ("unseeded", "seeded")
 MAZES = {"maze_a": ROOT / "worlds" / "maze_01.wbt", "maze_b": ROOT / "worlds" / "maze_02.wbt"}
 
 
-def plan(repeats, train_episodes, eval_episodes, out):
+def plan(repeats, train_episodes, eval_episodes, out, xcs=""):
     """Every run as (csv path, run_experiments args), in order."""
     runs = []
     models = [(f"{variant}_r{r}", variant, r) for variant in VARIANTS for r in range(repeats)]
@@ -32,7 +32,8 @@ def plan(repeats, train_episodes, eval_episodes, out):
         args = ["xcs_train", "--episodes", str(train_episodes), "--seed", str(r), "--xcs-seed", str(r),
                 "--model", str(out / "models" / f"{name}.json"), "--world", str(MAZES["maze_a"]),
                 "--out", str(out / "train"), "--name", name]
-        runs.append((out / "train" / f"{name}.csv", args + (["--seeded"] if variant == "seeded" else [])))
+        args += ["--seeded"] if variant == "seeded" else []
+        runs.append((out / "train" / f"{name}.csv", args + (["--xcs", xcs] if xcs else [])))
     for maze, world in MAZES.items():
         folder = out / f"eval_{maze}"
         common = ["--episodes", str(eval_episodes), "--seed", str(rx.EVAL_SEED), "--world", str(world),
@@ -54,12 +55,13 @@ def main(argv=None):
     parser.add_argument("--train-episodes", type=int, default=300)
     parser.add_argument("--eval-episodes", type=int, default=50)
     parser.add_argument("--out", type=Path, default=ROOT / "results" / "final")
+    parser.add_argument("--xcs", default="", help="XCS settings for training, e.g. gamma=0.8 (see run_tuning.py)")
     parser.add_argument("--dry-run", action="store_true", help="print the runs without starting them")
     args = parser.parse_args(argv)
     if args.repeats < 1:
         raise SystemExit("--repeats must be at least 1")
 
-    runs = plan(args.repeats, args.train_episodes, args.eval_episodes, args.out)
+    runs = plan(args.repeats, args.train_episodes, args.eval_episodes, args.out, args.xcs)
     for i, (csv_path, run_args) in enumerate(runs, 1):
         episodes = int(run_args[run_args.index("--episodes") + 1])
         if finished(csv_path, episodes):
