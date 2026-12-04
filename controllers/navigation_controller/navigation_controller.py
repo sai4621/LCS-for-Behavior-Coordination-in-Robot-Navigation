@@ -12,6 +12,8 @@ environment variables NAV_MODE / NAV_GOAL / ... which take precedence):
     progress=path|straight       reward progress along the shortest path (needs the Supervisor's map) or straight-line
     log=<path>            episode CSV                    (default logs/episodes.csv)
     seeded=0|1            a new XCS population starts from the hand-written rules in seed_rules.py
+    xcs=<name=value,...>  settings for a new XCS population, e.g. gamma=0.8,wildcard_probability=0.1
+                          (a loaded population keeps the settings it was saved with)
 
 Every timestep: read LiDAR/GPS/IMU -> Observation -> run the active behavior.
 Every DECISION_INTERVAL (0.5 s): choose a behavior (baseline or XCS) and, in
@@ -47,7 +49,7 @@ import sensors  # noqa: E402
 from baseline import Baseline  # noqa: E402
 from seed_rules import SEED_RULES  # noqa: E402
 from start_goal import FreeSpace, PathDistance  # noqa: E402
-from xcs import ACTIONS, XCS  # noqa: E402
+from xcs import ACTIONS, XCS, parse_parameters  # noqa: E402
 
 DECISION_INTERVAL = 0.5     # s, shared team agreement
 GOAL_REACHED_DIST = 0.15    # m, local fallback goal check
@@ -68,6 +70,7 @@ def parse_args(argv):
         "collision": "lidar",
         "progress": "path",
         "seeded": "0",
+        "xcs": "",
     }
     for arg in argv:
         if "=" in arg:
@@ -103,6 +106,7 @@ def parse_args(argv):
         "collision": cfg["collision"],
         "progress": cfg["progress"],
         "seeded": cfg["seeded"] in ("1", "true", "yes"),
+        "xcs": parse_parameters(cfg["xcs"]),
     }
 
 
@@ -161,7 +165,9 @@ class NavigationController:
             return XCS.load(path, seed=self.cfg["seed"])
         if self.cfg["mode"] == "xcs_eval":
             raise FileNotFoundError(f"xcs_eval needs a trained population at {path}")
-        agent = XCS(STATE_LENGTH, seed=self.cfg["seed"])
+        agent = XCS(STATE_LENGTH, seed=self.cfg["seed"], **self.cfg["xcs"])
+        if self.cfg["xcs"]:
+            print(f"[nav] XCS settings: {self.cfg['xcs']}", flush=True)
         if self.cfg["seeded"]:
             agent.seed(SEED_RULES)
             print(f"[nav] starting a new XCS population from {len(SEED_RULES)} hand-written rules", flush=True)

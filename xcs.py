@@ -25,6 +25,19 @@ class Classifier:
     def matches(self, state):
         return len(self.condition) == len(state) and all((bit == '#' or bit == observed for bit, observed in zip(self.condition, state)))
 
+PARAMETERS = {'max_population': int, 'epsilon': float, 'learning_rate': float, 'gamma': float, 'wildcard_probability': float, 'ga_threshold': int, 'crossover_probability': float, 'mutation_probability': float, 'error_threshold': float, 'accuracy_alpha': float, 'accuracy_nu': float, 'deletion_threshold': int}
+
+def parse_parameters(text):
+    """'gamma=0.8,error_threshold=5' -> {'gamma': 0.8, 'error_threshold': 5.0}, for XCS(**parameters)."""
+    parameters = {}
+    for item in filter(None, (part.strip() for part in (text or '').split(','))):
+        name, sep, value = item.partition('=')
+        name = name.strip()
+        if not sep or name not in PARAMETERS:
+            raise ValueError(f'unknown XCS setting {item!r}, use name=value with one of {", ".join(PARAMETERS)}')
+        parameters[name] = PARAMETERS[name](value.strip())
+    return parameters
+
 class XCS:
 
     def __init__(self, state_length, *, seed=42, max_population=2000, epsilon=0.1, learning_rate=0.2, gamma=0.95, wildcard_probability=0.33, ga_threshold=25, crossover_probability=0.8, mutation_probability=0.04, error_threshold=10.0, accuracy_alpha=0.1, accuracy_nu=5.0, deletion_threshold=20):
@@ -213,7 +226,7 @@ class XCS:
         return {'rules': len(self.population), 'numerosity': total, 'mean_experience': mean_experience, 'experienced': experienced}
 
     def save(self, path):
-        data = {'version': 1, 'state_length': self.state_length, 'steps': self.steps, 'parameters': {name: getattr(self, name) for name in ('max_population', 'epsilon', 'learning_rate', 'gamma', 'wildcard_probability', 'ga_threshold', 'crossover_probability', 'mutation_probability', 'error_threshold', 'accuracy_alpha', 'accuracy_nu', 'deletion_threshold')}, 'population': [asdict(rule) for rule in self.population]}
+        data = {'version': 1, 'state_length': self.state_length, 'steps': self.steps, 'parameters': {name: getattr(self, name) for name in PARAMETERS}, 'population': [asdict(rule) for rule in self.population]}
         Path(path).write_text(json.dumps(data, indent=2), encoding='utf-8')
 
     @classmethod

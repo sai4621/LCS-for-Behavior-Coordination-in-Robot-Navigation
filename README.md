@@ -52,6 +52,12 @@ python3 run_protocol.py --repeats 3 --train-episodes 300 --eval-episodes 50 --ou
 ```
 Details: [docs/simulation.md](docs/simulation.md#batch-runs).
 
+Short runs to compare XCS settings, and a look inside a trained population:
+```
+python3 run_tuning.py --out results/tuning
+python3 tools/inspect_population.py results/tuning/default/models/seeded.json
+```
+
 Report draft (simulation, reward, evaluation): [docs/report-simulation-evaluation.md](docs/report-simulation-evaluation.md).
 
 ## XCS check

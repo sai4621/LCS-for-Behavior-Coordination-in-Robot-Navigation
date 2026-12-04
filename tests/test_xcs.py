@@ -2,7 +2,7 @@ import tempfile
 from pathlib import Path
 import unittest
 
-from xcs import ACTIONS, Classifier, XCS
+from xcs import ACTIONS, Classifier, XCS, parse_parameters
 
 
 class TestClassifier(unittest.TestCase):
@@ -111,6 +111,24 @@ class TestClassifier(unittest.TestCase):
             agent.update("01010", 1, 1, None, False)
         with self.assertRaises(ValueError):
             XCS(5, max_population=2)
+
+
+class TestParameters(unittest.TestCase):
+    def test_parse(self):
+        self.assertEqual(parse_parameters("gamma=0.8, ga_threshold=50"), {"gamma": 0.8, "ga_threshold": 50})
+        self.assertEqual(parse_parameters(""), {})
+
+    def test_bad(self):
+        for text in ("gamma", "speed=2", "ga_threshold=1.5"):
+            with self.assertRaises(ValueError):
+                parse_parameters(text)
+
+    def test_saved_with_population(self):
+        agent = XCS(5, **parse_parameters("gamma=0.7,wildcard_probability=0.1"))
+        with tempfile.TemporaryDirectory() as tmp:
+            agent.save(Path(tmp) / "pop.json")
+            loaded = XCS.load(Path(tmp) / "pop.json")
+        self.assertEqual((loaded.gamma, loaded.wildcard_probability), (0.7, 0.1))
 
 
 if __name__ == "__main__":
