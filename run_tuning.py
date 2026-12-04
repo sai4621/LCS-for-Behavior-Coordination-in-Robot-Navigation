@@ -41,25 +41,32 @@ SETTINGS = {
     "hold_2_small_rewards_specific": "hold=2,goal_reward=100,collision_reward=-50,"
                                      "wildcard_probability=0.1,mutation_probability=0.01",
 }
+# Holding fixed the all-# takeover but XCS still followed one wall everywhere: the state can't tell whether
+# leaving a wall is progress. These add the baseline's Bug2 memory bit (decisions.py); run them with
+# --world worlds/open_arena.wbt as well as Maze A.
+MEMORY_SETTINGS = {
+    "hold_small": "hold=2,goal_reward=100,collision_reward=-50",
+    "hold_small_memory": "hold=2,goal_reward=100,collision_reward=-50,memory=1",
+}
 
 
-def plan(settings, train_episodes, eval_episodes, out):
+def plan(settings, train_episodes, eval_episodes, out, world=MAZE_A):
     """One job per setting: (name, [(csv path, run_experiments args), ...]) in order."""
     jobs = [("baseline", [(out / "baseline.csv", ["baseline", "--episodes", str(eval_episodes), "--seed",
-                                                  str(rx.EVAL_SEED), "--world", str(MAZE_A), "--out", str(out)])])]
+                                                  str(rx.EVAL_SEED), "--world", str(world), "--out", str(out)])])]
     for name, xcs in settings.items():
         folder = out / name
         runs = []
         for variant in VARIANTS:
             model = folder / "models" / f"{variant}.json"
             train = ["xcs_train", "--episodes", str(train_episodes), "--seed", "0", "--xcs-seed", "0",
-                     "--model", str(model), "--world", str(MAZE_A), "--out", str(folder / "train"), "--name", variant]
+                     "--model", str(model), "--world", str(world), "--out", str(folder / "train"), "--name", variant]
             train += ["--seeded"] if variant == "seeded" else []
             train += ["--xcs", xcs] if xcs else []
             runs.append((folder / "train" / f"{variant}.csv", train))
             runs.append((folder / "eval" / f"{variant}.csv",
                          ["xcs_eval", "--episodes", str(eval_episodes), "--seed", str(rx.EVAL_SEED), "--world",
-                          str(MAZE_A), "--model", str(model), "--out", str(folder / "eval"), "--name", variant]))
+                          str(world), "--model", str(model), "--out", str(folder / "eval"), "--name", variant]))
         jobs.append((name, runs))
     return jobs
 
@@ -128,9 +135,11 @@ def summary(settings, out):
             results.append(result)
             lines.append(f"| {name} | {variant} | {pct(result['train_goal'])} | {pct(result['eval_goal'])} "
                          f"| {pct(result['eval_collision'])} | {result['switches']:.1f} | {pct(result['go_to_goal'])} "
-                         f"| {result['sensible']}/{len(PROBES)} | {result['distinct']} | {pct(result['general'])} |")
+                         f"| {result['sensible']}/{len(population['probes'])} | {result['distinct']} "
+                         f"| {pct(result['general'])} |")
     lines += ["", "Settings: " + "; ".join(f"{name} = {xcs or 'defaults'}" for name, xcs in settings.items()), "",
               f"Sensible choices: what the population picks in {len(PROBES)} situations with an obvious answer "
+              "(2 more with the memory bit) "
               "(tools/inspect_population.py). Untrained seeded XCS gets all of them. A setting that works should "
               "keep most of them, choose 3-4 different behaviors, and not be mostly the all-# rule.", ""]
     (out / "summary.md").write_text("\n".join(lines), encoding="utf-8")
@@ -144,11 +153,13 @@ def main(argv=None):
     parser.add_argument("--eval-episodes", type=int, default=20)
     parser.add_argument("--setting", nargs=2, action="append", metavar=("NAME", "XCS"),
                         help='a setting to try instead of the defaults, e.g. --setting nu_10 "accuracy_nu=10"')
+    parser.add_argument("--world", type=Path, default=MAZE_A, help="world to train and evaluate in (default Maze A)")
     parser.add_argument("--jobs", type=int, default=2, help="Webots runs at once (default %(default)s)")
     parser.add_argument("--out", type=Path, default=ROOT / "results" / "tuning")
+    parser.add_argument("--memory", action="store_true", help="try MEMORY_SETTINGS instead of SETTINGS")
     parser.add_argument("--dry-run", action="store_true", help="print the runs without starting them")
     args = parser.parse_args(argv)
-    settings = dict(args.setting) if args.setting else SETTINGS
+    settings = dict(args.setting) if args.setting else MEMORY_SETTINGS if args.memory else SETTINGS
     for name, xcs in settings.items():
         try:
             parse_settings(xcs)
@@ -157,7 +168,7 @@ def main(argv=None):
     if args.jobs < 1:
         raise SystemExit("--jobs must be at least 1")
 
-    jobs = plan(settings, args.train_episodes, args.eval_episodes, args.out)
+    jobs = plan(settings, args.train_episodes, args.eval_episodes, args.out, args.world)
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         list(pool.map(lambda job: run_job(job[1], args.dry_run), jobs))
     if not args.dry_run:

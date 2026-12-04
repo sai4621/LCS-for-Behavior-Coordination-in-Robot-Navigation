@@ -1,0 +1,174 @@
+#VRML_SIM R2025a utf8
+# Open arena: Maze A's 8 x 8 m arena with no inner walls and 18 blocks
+# (8 small, 6 x 1.0 m, 4 x 1.6 m) that the supervisor moves every episode.
+
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/RectangleArena.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/solids/protos/SolidBox.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/robotis/turtlebot/protos/TurtleBot3Burger.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/devices/robotis/protos/RobotisLds01.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/Parquetry.proto"
+
+WorldInfo {
+}
+Viewpoint {
+  orientation 0.09211191280728605 -0.9092734558857133 -0.40587827971035223 5.793966776444462
+  position -8.598476757537995 -1.8785722499465616 4.56004317833684
+}
+TexturedBackground {
+}
+TexturedBackgroundLight {
+}
+RectangleArena {
+  floorSize 8 8
+  floorAppearance Parquetry {
+    type "light strip"
+  }
+  wallHeight 0.4
+}
+DEF GOAL SolidBox {
+  translation 3 -3.08 0.0025
+  name "goal"
+  size 0.3 0.3 0.005
+  enableBoundingObject FALSE
+  appearance PBRAppearance {
+    baseColor 0 1 0.0988022
+    baseColorMap ImageTexture {
+      url [
+        "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/default/worlds/textures/tagged_wall.jpg"
+      ]
+    }
+    roughness 0.5
+    metalness 0
+  }
+}
+SolidBox {
+  translation -3.00 -2.50 0.125
+  name "block(1)"
+  size 0.15 0.25 0.25
+}
+SolidBox {
+  translation -1.80 -2.50 0.125
+  name "block(2)"
+  size 0.15 0.25 0.25
+}
+SolidBox {
+  translation -0.60 -2.50 0.125
+  name "block(3)"
+  size 0.15 0.25 0.25
+}
+SolidBox {
+  translation 0.60 -2.50 0.125
+  name "block(4)"
+  size 0.15 0.25 0.25
+}
+SolidBox {
+  translation 1.80 -2.50 0.125
+  name "block(5)"
+  size 0.15 0.25 0.25
+}
+SolidBox {
+  translation 3.00 -2.50 0.125
+  name "block(6)"
+  size 0.15 0.25 0.25
+}
+SolidBox {
+  translation -3.00 0.00 0.125
+  name "block(7)"
+  size 0.15 0.25 0.25
+}
+SolidBox {
+  translation -1.80 0.00 0.125
+  name "block(8)"
+  size 0.15 0.25 0.25
+}
+SolidBox {
+  translation -0.60 0.00 0.125
+  name "block(9)"
+  size 0.15 1.0 0.25
+}
+SolidBox {
+  translation 0.60 0.00 0.125
+  name "block(10)"
+  size 0.15 1.0 0.25
+}
+SolidBox {
+  translation 1.80 0.00 0.125
+  name "block(11)"
+  size 0.15 1.0 0.25
+}
+SolidBox {
+  translation 3.00 0.00 0.125
+  name "block(12)"
+  size 0.15 1.0 0.25
+}
+SolidBox {
+  translation -3.00 2.50 0.125
+  name "block(13)"
+  size 0.15 1.0 0.25
+}
+SolidBox {
+  translation -1.80 2.50 0.125
+  name "block(14)"
+  size 0.15 1.0 0.25
+}
+SolidBox {
+  translation -0.60 2.50 0.125
+  name "block(15)"
+  size 0.15 1.6 0.25
+}
+SolidBox {
+  translation 0.60 2.50 0.125
+  name "block(16)"
+  size 0.15 1.6 0.25
+}
+SolidBox {
+  translation 1.80 2.50 0.125
+  name "block(17)"
+  size 0.15 1.6 0.25
+}
+SolidBox {
+  translation 3.00 2.50 0.125
+  name "block(18)"
+  size 0.15 1.6 0.25
+}
+DEF TURTLEBOT TurtleBot3Burger {
+  translation -0.7492614854215921 1.5943377772544303 -0.0002511982564779025
+  rotation -0.0022261160236793616 -0.005042566055149812 -0.9999848083521212 0.8271004913644585
+  controller "navigation_controller"
+  controllerArgs [
+    "mode=baseline"
+    "goal=3.0,-3.08"
+    "collision=supervisor"
+    "supervisor=1"
+  ]
+  extensionSlot [
+    RobotisLds01 {
+    }
+    GPS {
+    }
+    InertialUnit {
+      name "inertial unit"
+    }
+    Receiver {
+      channel 1
+    }
+    Emitter {
+      channel 2
+    }
+  ]
+}
+Robot {
+  name "episode_supervisor"
+  controller "episode_supervisor"
+  supervisor TRUE
+  children [
+    Emitter {
+      channel 1
+    }
+    Receiver {
+      channel 2
+    }
+  ]
+}

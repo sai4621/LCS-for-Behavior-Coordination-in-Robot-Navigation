@@ -34,8 +34,13 @@ class TestPlan(unittest.TestCase):
         evals = [args for _, runs in jobs for _, args in runs if args[0] != "xcs_train"]
         self.assertEqual({args[args.index("--seed") + 1] for args in evals}, {"1000"})
 
+    def test_world(self):
+        jobs = rt.plan(rt.MEMORY_SETTINGS, 10, 5, Path("out"), Path("worlds/open_arena.wbt"))
+        worlds = {args[args.index("--world") + 1] for _, runs in jobs for _, args in runs}
+        self.assertEqual(worlds, {"worlds/open_arena.wbt"})
+
     def test_names_match_csvs(self):
-        for _, runs in rt.plan(rt.SETTINGS, 10, 5, Path("out")):
+        for _, runs in rt.plan(rt.SETTINGS | rt.MEMORY_SETTINGS, 10, 5, Path("out")):
             for csv_path, args in runs:
                 self.assertEqual(csv_path.stem, args[args.index("--name") + 1] if "--name" in args else args[0])
 
