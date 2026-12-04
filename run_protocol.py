@@ -55,7 +55,7 @@ def main(argv=None):
     parser.add_argument("--train-episodes", type=int, default=300)
     parser.add_argument("--eval-episodes", type=int, default=50)
     parser.add_argument("--out", type=Path, default=ROOT / "results" / "final")
-    parser.add_argument("--xcs", default="", help="XCS settings for training, e.g. gamma=0.8 (see run_tuning.py)")
+    parser.add_argument("--xcs", default="", help="XCS settings for training, e.g. hold=2,goal_reward=100 (see run_tuning.py)")
     parser.add_argument("--dry-run", action="store_true", help="print the runs without starting them")
     args = parser.parse_args(argv)
     if args.repeats < 1:
