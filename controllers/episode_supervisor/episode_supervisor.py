@@ -3,9 +3,11 @@
 Finds the robot and goal pad, sends the robot the maze layout for the reward,
 decides when an episode ends (goal, collision or timeout) from the robot's true
 pose, and resets the robot after each episode, either to its start pose or to a
-random reachable start/goal pair.
+random reachable start/goal pair. With blocks=random the loose blocks also move
+to new spots before every episode.
 """
 import math
+import random
 import sys
 from pathlib import Path
 
@@ -17,7 +19,7 @@ from controller import Supervisor  # noqa: E402
 
 import supervisor_utils as su  # noqa: E402
 from behaviors import CONFIG as BEHAVIOR_CONFIG  # noqa: E402
-from start_goal import Box, FreeSpace, StartGoalSampler  # noqa: E402
+from start_goal import Box, FreeSpace, StartGoalSampler, place_blocks  # noqa: E402
 
 
 RESET_GRACE = 0.1  # s after a reset before contacts count, so the old pose's contacts are ignored
@@ -26,7 +28,7 @@ RESET_GRACE = 0.1  # s after a reset before contacts count, so the old pose's co
 class EpisodeSupervisor:
 
     def __init__(self, supervisor, episodes=0, starts="world", seed=0, min_distance=2.0,
-                 timeout_factor=2.0, min_timeout=30.0, quit=False):
+                 timeout_factor=2.0, min_timeout=30.0, quit=False, blocks="fixed"):
         self.supervisor = supervisor
         self.quit = quit
         self.timeout_factor = timeout_factor
@@ -55,6 +57,11 @@ class EpisodeSupervisor:
             if self.space is None:
                 raise RuntimeError("starts=random needs a RectangleArena in the world")
             self.sampler = StartGoalSampler(self.space, seed=seed, min_distance=min_distance)
+        self.block_rng = None
+        if blocks == "random":
+            if self.sampler is None:
+                raise RuntimeError("blocks=random needs starts=random")
+            self.block_rng = random.Random(f"blocks{seed}")
 
         self.last_status = None
         self.episodes_seen = 0
@@ -75,22 +82,42 @@ class EpisodeSupervisor:
         return tuple(self.goal_node.getPosition()[:2])
 
     def free_space(self):
-        arena_size, arena_center, boxes = None, (0.0, 0.0), []
+        self.arena_size, self.arena_center, self.walls, self.blocks = None, (0.0, 0.0), [], []
         children = self.supervisor.getRoot().getField("children")
         for index in range(children.getCount()):
             node = children.getMFNode(index)
             kind = node.getTypeName()
             if kind == "RectangleArena":
-                arena_size = tuple(node.getField("floorSize").getSFVec2f())
-                arena_center = tuple(node.getField("translation").getSFVec3f()[:2])
+                self.arena_size = tuple(node.getField("floorSize").getSFVec2f())
+                self.arena_center = tuple(node.getField("translation").getSFVec3f()[:2])
             elif kind == "SolidBox" and node.getDef() != su.GOAL_DEF:
                 x, y = node.getField("translation").getSFVec3f()[:2]
-                size_x, size_y = node.getField("size").getSFVec3f()[:2]
-                boxes.append(Box(x, y, su.yaw_from_orientation(node.getOrientation()), size_x, size_y))
-        if arena_size is None:
+                size_x, size_y, size_z = node.getField("size").getSFVec3f()
+                box = Box(x, y, su.yaw_from_orientation(node.getOrientation()), size_x, size_y)
+                if size_z <= su.BLOCK_HEIGHT:
+                    self.blocks.append((node, box))
+                else:
+                    self.walls.append(box)
+        if self.arena_size is None:
             return None
-        print(f"[sup] free space: {arena_size[0]}x{arena_size[1]} m arena, {len(boxes)} boxes", flush=True)
-        return FreeSpace(arena_size, boxes, arena_center)
+        print(f"[sup] free space: {self.arena_size[0]}x{self.arena_size[1]} m arena, {len(self.walls)} walls, "
+              f"{len(self.blocks)} blocks", flush=True)
+        return FreeSpace(self.arena_size, self.walls + [box for _, box in self.blocks], self.arena_center)
+
+    def move_blocks(self):
+        """New random spots for the blocks, then a new free space and map to match."""
+        nodes = [node for node, _ in self.blocks]
+        boxes = place_blocks([(box.size_x, box.size_y) for _, box in self.blocks], self.walls,
+                             self.arena_size, self.arena_center, self.block_rng)
+        for node, box in zip(nodes, boxes):
+            translation = node.getField("translation")
+            translation.setSFVec3f([box.x, box.y, translation.getSFVec3f()[2]])
+            node.getField("rotation").setSFRotation(su.yaw_to_rotation(box.yaw))
+            node.resetPhysics()
+        self.blocks = list(zip(nodes, boxes))
+        self.space = FreeSpace(self.arena_size, self.walls + boxes, self.arena_center)
+        self.sampler.use_space(self.space)
+        self.send({"type": "map", **self.space.to_message()})
 
     def place_robot(self, position, yaw):
         x, y = position
@@ -163,6 +190,8 @@ class EpisodeSupervisor:
         if self.sampler is None:
             self.reset_episode()
         else:
+            if self.block_rng is not None:
+                self.move_blocks()
             config = self.sampler.sample()
             timeout = su.episode_timeout(config["path_length"], BEHAVIOR_CONFIG["max_speed"],
                                          self.timeout_factor, self.min_timeout)
@@ -234,4 +263,4 @@ if __name__ == "__main__":
     cfg = su.parse_args(sys.argv[1:])
     EpisodeSupervisor(Supervisor(), episodes=cfg["episodes"], starts=cfg["starts"], seed=cfg["seed"],
                       min_distance=cfg["min_distance"], timeout_factor=cfg["timeout_factor"],
-                      min_timeout=cfg["min_timeout"], quit=cfg["quit"]).run()
+                      min_timeout=cfg["min_timeout"], quit=cfg["quit"], blocks=cfg["blocks"]).run()

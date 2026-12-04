@@ -135,12 +135,14 @@ episode_supervisor = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(episode_supervisor)
 
 
-def make(goal=True, episodes=0, **kwargs):
+def make(goal=True, episodes=0, block=False, **kwargs):
     nodes = {
         "TURTLEBOT": FakeNode((-0.75, 1.59, 0.01), yaw=math.pi / 2),
         "ARENA": FakeNode((0, 0, 0), type_name="RectangleArena", floorSize=[4.0, 4.0]),
         "WALL": FakeNode((0, 0, 0.15), type_name="SolidBox", size=[0.15, 4.0, 0.3]),
     }
+    if block:
+        nodes["BLOCK"] = FakeNode((1.0, 1.0, 0.125), type_name="SolidBox", size=[0.15, 0.25, 0.25])
     if goal:
         nodes["GOAL"] = FakeNode((3.0, -3.08, 0.025), type_name="SolidBox", def_name="GOAL", size=[1, 1, 0.05])
     fake = FakeSupervisor(nodes)
@@ -309,6 +311,49 @@ class TestMap(unittest.TestCase):
         del fake.nodes["ARENA"]
         with self.assertRaises(RuntimeError):
             episode_supervisor.EpisodeSupervisor(fake, starts="random")
+
+
+class TestRandomBlocks(unittest.TestCase):
+    def test_walls_and_blocks(self):
+        sup, _ = make(block=True)
+        self.assertEqual(len(sup.walls), 1)
+        self.assertEqual([node for node, _ in sup.blocks], [sup.supervisor.nodes["BLOCK"]])
+        self.assertEqual(len(sup.space.boxes), 2)
+
+    def test_fixed_blocks_stay(self):
+        sup, fake = make(block=True, starts="random", seed=2, min_distance=1.0)
+        sup.handle(end_message(1))
+        self.assertEqual(fake.nodes["BLOCK"].fields["translation"].value, [1.0, 1.0, 0.125])
+
+    def test_blocks_move_before_each_episode(self):
+        sup, fake = make(block=True, starts="random", blocks="random", seed=2, min_distance=1.0)
+        block = fake.nodes["BLOCK"]
+        spots = []
+        for episode in range(3):
+            sup.handle(end_message(episode + 1))
+            spots.append(block.fields["translation"].value)
+            mapped, reset = sent(fake)[-2:]
+            self.assertEqual((mapped["type"], reset["type"]), ("map", "reset"))
+            x, y, z = spots[-1]
+            self.assertEqual(z, 0.125)
+            self.assertIn([x, y], [box[:2] for box in mapped["boxes"]])
+            self.assertIs(sup.sampler.space, sup.space)
+            self.assertTrue(sup.space.connected(fake.nodes["TURTLEBOT"].fields["translation"].value[:2], reset["goal"]))
+        self.assertEqual(block.physics_resets, 3)
+        self.assertEqual(len({tuple(spot) for spot in spots}), 3)
+
+    def test_same_seed_same_layouts(self):
+        layouts = []
+        for _ in range(2):
+            sup, fake = make(block=True, starts="random", blocks="random", seed=5, min_distance=1.0)
+            for episode in range(3):
+                sup.handle(end_message(episode + 1))
+            layouts.append([m for m in sent(fake) if m["type"] in ("map", "reset")])
+        self.assertEqual(layouts[0], layouts[1])
+
+    def test_needs_random_starts(self):
+        with self.assertRaises(RuntimeError):
+            make(block=True, blocks="random")
 
 
 class TestGoalAndTimeout(unittest.TestCase):

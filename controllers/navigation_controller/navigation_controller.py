@@ -19,7 +19,7 @@ xcs_train, apply one XCS update for the previous decision.
 
 Supervisor message protocol (JSON strings; robot Receiver channel 1, Emitter channel 2):
   in : {"type": "reset", "goal": [x, y], "timeout": s}  start a new episode (goal, timeout optional)
-       {"type": "map", "arena_size", "arena_center", "boxes"}  maze layout for path progress, sent once
+       {"type": "map", "arena_size", "arena_center", "boxes"}  maze layout for path progress, sent again when it changes
        {"type": "reward", "reward": r, "done": bool, "outcome": "goal|collision|timeout"}
                                                      (no "reward" key = end the episode, keep the local reward)
   out: {"type": "status", "t", "action", "state", "goal_distance", "min_range"}  every decision
@@ -288,6 +288,7 @@ class NavigationController:
                 self.start_episode(message.get("goal"), message.get("timeout"))
             elif kind == "map":
                 self.space = FreeSpace.from_message(message)
+                self.path_distance = None
                 self.update_path_distance()
             elif kind == "reward":
                 if "reward" in message:

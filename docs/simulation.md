@@ -46,6 +46,7 @@ With `starts=random` (or `SUP_STARTS=random`) the supervisor gives every episode
 - The start heading is random.
 - Each episode's timeout comes from the shortest driving path through the grid: `timeout_factor` x path / cruise speed (0.18 m/s), and at least `min_timeout`. It goes to the robot in the `reset` message, so far goals get more time and near ones less.
 - The same `seed` always gives the same sequence of pairs, so the baseline and XCS can be run on identical episodes.
+- With `blocks=random` (or `SUP_BLOCKS=random`) the loose blocks also move before every episode. Walls stay put. A `SolidBox` 0.25 m tall or less counts as a block, anything taller is a wall. Each block gets a random spot and heading at least 0.5 m from the arena edge, the walls and the other blocks, so it can't cut off part of the maze. The supervisor then rebuilds the grid, samples the pair from it, and sends the robot the new map. Blocks follow their own seeded sequence, so the same `seed` also gives the same layouts.
 
 The supervisor resets the robot once before the first episode so episode 1 also uses a sampled pair. The robot controller doesn't log or count an episode that a reset cuts short.
 
@@ -57,11 +58,12 @@ SUP_STARTS=random SUP_SEED=1 SUP_EPISODES=5 webots --batch --mode=fast --no-rend
 |---|---|---|
 | `episodes` | `0` | pause after this many episodes (0 = never) |
 | `starts` | `world` | `world` or `random` |
-| `seed` | `0` | seed for random pairs |
+| `seed` | `0` | seed for random pairs and block layouts |
 | `min_distance` | `2.0` | minimum start-goal distance (m) |
 | `timeout_factor` | `2.0` | episode timeout = factor x shortest path / cruise speed |
 | `min_timeout` | `30` | shortest timeout an episode gets (s) |
 | `quit` | `0` | `1` = close Webots after the last episode instead of pausing |
+| `blocks` | `fixed` | `random` = move the loose blocks every episode (needs `starts=random`) |
 
 ## Collisions
 
@@ -78,11 +80,11 @@ The goal pad is now 0.3 x 0.3 m (the size of the 0.15 m goal radius), 5 mm tall,
 | `maze_01.wbt` (Maze A) | training, and evaluation on new start/goal pairs | serpentine: one long vertical wall and four horizontal walls, 8 small boxes |
 | `maze_02.wbt` (Maze B) | evaluation only, never trained on | two long vertical walls dividing the arena into three corridors, 6 shorter walls making dead ends and pockets, 8 blocks |
 
-Both are 8 x 8 m with the same wall height, robot and supervisor setup. On 200 random start/goal pairs the shortest path is on average 2.4x the straight-line distance in Maze A and 1.7x in Maze B, so Maze B is a new layout but an easier one. Keep that in mind when comparing results between them.
+Both are 8 x 8 m with the same wall height, robot and supervisor setup. On 200 random block layouts and start/goal pairs the shortest path is on average 2.3x the straight-line distance in Maze A and 1.7x in Maze B, so Maze B is a new layout but an easier one. Keep that in mind when comparing results between them.
 
 ## Batch runs
 
-`run_experiments.py` runs whole batches of episodes headless and fast, one Webots run per mode, all on the same seeded start/goal pairs:
+`run_experiments.py` runs whole batches of episodes headless and fast, one Webots run per mode, all on the same seeded block layouts and start/goal pairs:
 
 ```
 python3 run_experiments.py xcs_train --episodes 300 --seed 0 --out results/train
@@ -94,6 +96,7 @@ python3 run_experiments.py baseline xcs_eval --episodes 50 --out results/eval
 - `xcs_train` won't touch an existing `--model` unless you pass `--resume`, so a fresh training run can't accidentally continue an old one. `xcs_eval` needs a trained model.
 - It won't overwrite CSVs in `--out` unless you pass `--overwrite`.
 - `--world worlds/maze_02.wbt` runs on Maze B instead of Maze A.
+- The blocks move every episode (`SUP_BLOCKS=random`). `--fixed-blocks` leaves them where the world puts them.
 - `--gui` runs it in real time with the 3D view, for watching a batch.
 - Webots is found at `/Applications/Webots.app` on a Mac, on `PATH`, or from `WEBOTS=/path/to/webots`. Any other `NAV_` / `SUP_` variable you set (e.g. `SUP_MIN_DISTANCE=3`) is passed through.
 
@@ -156,7 +159,7 @@ These are the proposal's values. The proposal doesn't size the progress term; 10
 Progress is measured along the shortest path through the maze, not in a straight line. With straight-line progress, driving into a wall that's between the robot and the goal scores well and following the wall around it scores badly, which is the opposite of what XCS needs to learn. Path progress rewards the detour.
 
 How it works:
-- At startup the supervisor sends `{"type": "map", ...}` with the arena and boxes. The robot builds the same 5 cm grid as the start/goal sampler.
+- At startup, and again whenever the blocks move, the supervisor sends `{"type": "map", ...}` with the arena and boxes. The robot builds the same 5 cm grid as the start/goal sampler.
 - At each new goal the robot fills a distance field (shortest path from every cell to the goal, about 0.05 s). A lookup takes the best nearby cell plus the straight bit to it, so the distance changes smoothly instead of in 5 cm steps.
 - Progress is capped at 0.2 m per decision so a bad reading can't give a huge reward. The robot can only drive about 0.09 m in 0.5 s.
 - `progress=straight` on the robot uses straight-line distance instead, and so does a world with no map. This is useful for comparing the two in the report.

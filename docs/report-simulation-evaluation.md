@@ -8,7 +8,7 @@ All experiments run in Webots R2025a with a TurtleBot3 Burger. The robot has an 
 
 XCS trains in Maze A (`worlds/maze_01.wbt`). It's an 8 × 8 m arena with 0.4 m walls and 13 box obstacles forming corridors, dead ends and free-standing blocks, so the robot has to choose between heading straight for the goal and following a wall around something. The goal is a flat 0.3 × 0.3 m pad with no collision geometry, so the robot can drive onto it.
 
-Maze B (`worlds/maze_02.wbt`) is used only for evaluation, to test the learned rules on a layout they never saw. It's the same size, with the same robot, goal pad and supervisor. Two long walls split it into three corridors, six shorter walls make dead ends and pockets, and eight blocks stand in the open. Maze B is easier than Maze A: over 200 random start/goal pairs, the shortest path averages 1.7 times the straight-line distance in Maze B and 2.4 times in Maze A. So a controller doing worse in Maze B points to a real generalization problem, but doing better may only reflect the easier layout. The comparison between controllers within each maze is fair either way.
+Maze B (`worlds/maze_02.wbt`) is used only for evaluation, to test the learned rules on a layout they never saw. It's the same size, with the same robot, goal pad and supervisor. Two long walls split it into three corridors, six shorter walls make dead ends and pockets, and eight blocks stand in the open. Maze B is easier than Maze A: over 200 random layouts and start/goal pairs, the shortest path averages 1.7 times the straight-line distance in Maze B and 2.3 times in Maze A. So a controller doing worse in Maze B points to a real generalization problem, but doing better may only reflect the easier layout. The comparison between controllers within each maze is fair either way.
 
 ## Episode management
 
@@ -30,11 +30,11 @@ Three problems came up while getting this running, and each one would have quiet
 2. **The LiDAR collision check was unreliable.** The first collision check ended an episode when any LiDAR reading was under 0.13 m. The LDS-01 can't see closer than 0.12 m, so it missed real contacts and also fired on close passes. In one test it called a collision when nothing was touching, and the same episode reached the goal once the supervisor's contact check was used instead.
 3. **The saved world corrupted the IMU.** Webots saves the physics state of a robot's parts by index in the world file. Adding the LiDAR shifted those indexes, so a saved state landed on the IMU and the robot's heading came out wrong by a factor of about 2.5. It showed up as impossible path lengths (75 m in 120 s) and was confirmed by comparing the IMU heading with the supervisor's true pose. The saved state was removed from the world files.
 
-## Start and goal positions
+## Random layouts, starts and goals
 
-Training on one fixed start and goal would let XCS memorise a single route. Instead, every episode gets a new start pose and goal, sampled so the goal is always reachable:
+Training on one fixed start and goal would let XCS memorise a single route. Instead, every episode gets a new layout, start pose and goal, sampled so the goal is always reachable:
 
-1. The supervisor reads the arena and every obstacle from the world, so any edit to the maze is picked up automatically.
+1. The supervisor reads the arena and every obstacle from the world, so any edit to the maze is picked up automatically. Walls stay where they are. The eight loose blocks (anything 0.25 m tall or less) move to new random spots and headings, each at least 0.5 m from the arena edge, the walls and the other blocks. The robot always fits around a block, so blocks never cut off part of the maze or leave a gap the robot can barely squeeze through.
 2. It builds a 5 cm occupancy grid. A cell is free if the robot, with a 0.11 m radius, fits there without touching a wall or box. Free cells are grouped into connected regions.
 3. A start and goal are drawn from cells at least 0.30 m from any obstacle, at least 2 m apart, and in the same region. The start heading is uniformly random.
 
@@ -44,7 +44,7 @@ $$T = \max\left(30\ \text{s},\ 2 \times \frac{L_\text{path}}{0.18\ \text{m/s}}\r
 
 where 0.18 m/s is the robot's cruise speed. A distant goal behind several walls gets more time than a nearby one in open space, so a timeout means the same thing across episodes.
 
-The sampler is seeded, so the same seed always gives the same sequence of episodes. This is what lets the baseline and XCS be compared on identical episodes.
+The sampler is seeded, so the same seed always gives the same sequence of layouts and episodes. This is what lets the baseline and XCS be compared on identical episodes. After moving the blocks the supervisor sends the robot the new layout, so the path-distance reward below always matches the maze the robot is in.
 
 ## Reward
 
@@ -61,7 +61,7 @@ These are the values from the proposal: +1000 for the goal, −500 for a collisi
 
 **Progress along the shortest path.** The obvious progress measure is the change in straight-line distance to the goal. In a maze that measure is misleading. When a wall is between the robot and the goal, driving into the wall reduces the straight-line distance and gets rewarded, while following the wall around it increases the distance and gets punished. That is the opposite of what XCS needs to learn, and it hits exactly the situations where the wall-following behaviors matter.
 
-So progress is measured as the change in **path distance**: the length of the shortest collision-free path from the robot to the goal. At startup the supervisor sends the robot the maze layout. Whenever the goal changes, the robot computes the path distance from every grid cell to the goal in one Dijkstra pass, about 0.05 s. During the episode, the robot's path distance is the smallest value over nearby cells plus the straight-line distance to that cell, so it changes smoothly instead of in 5 cm steps. Progress is capped at 0.2 m per decision (the robot can only drive about 0.09 m in 0.5 s), so a bad reading can't produce a huge reward. A unit test confirms that in the wall case above, straight-line progress gives a positive reward and path progress gives a negative one.
+So progress is measured as the change in **path distance**: the length of the shortest collision-free path from the robot to the goal. At startup, and again whenever the blocks move, the supervisor sends the robot the maze layout. Whenever the goal changes, the robot computes the path distance from every grid cell to the goal in one Dijkstra pass, about 0.05 s. During the episode, the robot's path distance is the smallest value over nearby cells plus the straight-line distance to that cell, so it changes smoothly instead of in 5 cm steps. Progress is capped at 0.2 m per decision (the robot can only drive about 0.09 m in 0.5 s), so a bad reading can't produce a huge reward. A unit test confirms that in the wall case above, straight-line progress gives a positive reward and path progress gives a negative one.
 
 The map is used **only to compute the reward**. The robot's state, and so XCS's decisions, still come only from its own sensors. Only the training signal uses privileged information.
 
@@ -93,7 +93,7 @@ python3 run_protocol.py --repeats 3 --train-episodes 300 --eval-episodes 50 --ou
 
 - **Controllers.** The hand-written baseline, unseeded XCS and seeded XCS. All three use the same behaviors, sensing, decision interval and time limits.
 - **Training.** Each XCS variant trains three times in Maze A, on training seeds 0, 1 and 2. Training seed r sets both the start/goal sequence and XCS's own random seed, and all are below 1000. The population is saved after every episode.
-- **Evaluation.** The baseline and every trained population (`xcs_eval`, no exploration and no learning) run the same 50 episodes from seed 1000 in Maze A and again in Maze B. XCS never trained on these start/goal pairs, or on Maze B at all.
+- **Evaluation.** The baseline and every trained population (`xcs_eval`, no exploration and no learning) run the same 50 episodes from seed 1000 in Maze A and again in Maze B. XCS never trained on these layouts or start/goal pairs, or on Maze B's walls at all.
 - **Reproducibility.** Running the same mode twice from the same seed gives identical episode logs.
 
 ### Metrics and statistics
@@ -133,7 +133,7 @@ Both solve both problems with about the same number of rules, and their learning
 | Progress | Distance gained toward the goal | Distance gained along the shortest path, 100 per metre | Straight-line progress rewards driving into walls in a maze (see Reward). |
 | Localization | Wheel odometry | GPS and inertial unit | *TODO: confirm with Sai.* |
 | Map | No map | No map in the robot's decisions. The supervisor's map is used only to compute the reward. | Path-distance progress needs it. |
-| Random layouts | Random obstacles | Two fixed mazes, random start/goal pairs | Fixed layouts let every controller face exactly the same episodes. Maze B is the unseen layout. |
+| Random layouts | Random obstacles | Two mazes with fixed walls. The eight blocks move to random spots every episode, with random start/goal pairs. | Fully random walls could produce mazes that are trivial or impossible. Fixed walls keep each maze's difficulty steady, and the blocks still give a new layout every episode. Maze B's walls are the unseen layout. Layouts come from the seed, so every controller faces the same ones. |
 | XCS | NumPy | Pure Python | Fast enough: one decision takes about 2 ms with 2000 rules. |
 
 ## Results
@@ -144,6 +144,6 @@ Both solve both problems with about the same number of rules, and their learning
 
 - **Perceptual aliasing.** The XCS state is 15 bits: five distance sectors with four levels each, goal bearing in four directions, a stuck bit and the active behavior. Very different places in the maze can map to the same state. For example, a corridor heading toward the goal and a dead end facing it can look identical, while the right behavior is different. XCS can only learn one action per state, so this limits how well any learned policy can do, whatever the training time.
 - **Episodes aren't fully independent.** A reset moves the robot and clears its physics, but the LiDAR turret and wheel joints keep some state, so each episode depends slightly on the ones before it. Results are still exactly reproducible for the same seed and number of episodes, which is why both controllers are always evaluated on the same sequence.
-- **One unseen layout, and an easier one.** Generalization is tested on a single new maze, Maze B, which is easier than Maze A (see Simulation environment).
+- **One unseen wall layout, and an easier one.** The blocks change every episode, but generalization to new walls is tested on a single new maze, Maze B, which is easier than Maze A (see Simulation environment).
 - **Three training seeds.** Each XCS variant is trained three times, enough to see whether results hold across runs but not to measure the spread precisely.
 - **Seeded rules are approximate.** The seeded rules are a rough copy of the baseline (see Seeded XCS), so "seeded vs unseeded" measures the value of *these* starting rules, not of the baseline's full logic.
