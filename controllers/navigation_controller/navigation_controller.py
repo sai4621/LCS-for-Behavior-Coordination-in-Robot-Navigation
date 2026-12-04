@@ -183,7 +183,10 @@ class NavigationController:
         if parameters or training:
             print(f"[nav] XCS settings: {parameters | training}", flush=True)
         if self.cfg["seeded"]:
-            agent.seed(SEED_RULES_MEMORY if training.get("memory") else SEED_RULES)
+            # the priorities are on the +1000 goal scale; keep them on the scale XCS will learn
+            scale = training.get("goal_reward", reward.GOAL_REWARD) / reward.GOAL_REWARD
+            rules = SEED_RULES_MEMORY if training.get("memory") else SEED_RULES
+            agent.seed([(condition, action, priority * scale) for condition, action, priority in rules])
             print(f"[nav] starting a new XCS population from {len(SEED_RULES)} hand-written rules", flush=True)
         else:
             print("[nav] starting a new XCS population", flush=True)
