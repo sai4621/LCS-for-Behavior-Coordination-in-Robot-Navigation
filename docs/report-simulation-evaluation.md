@@ -1,6 +1,6 @@
 # Report draft: simulation, reward and evaluation
 
-Aaryan's sections of the Phase 2 report. Results are left until the full experiment (`run_protocol.py`) is done.
+Aaryan's sections of the Phase 2 report.
 
 ## Simulation environment
 
@@ -138,7 +138,90 @@ Both solve both problems with about the same number of rules, and their learning
 
 ## Results
 
-*To be written after `run_protocol.py` finishes. The tables are in `results/final/report_maze_a/summary.md` and `results/final/report_maze_b/summary.md`.*
+These are the results of the full experiment with the proposal's design and the default XCS settings:
+
+```
+python3 run_protocol.py --repeats 3 --train-episodes 300 --eval-episodes 50 --out results/final
+```
+
+The full tables, paired tests and graphs are in `results/final/report_maze_a/` and `results/final/report_maze_b/`, and the trained populations in `results/final/models/`.
+
+### Goal rates
+
+Every controller ran the same 50 evaluation episodes (seed 1000) in each maze.
+
+| Controller | Training seed | Maze A (trained) | Maze B (unseen) | Collisions | Behaviors used in evaluation |
+|---|---|---|---|---|---|
+| Baseline | – | **46%** [33%, 60%] | **48%** [35%, 61%] | 0% | Go to goal 13%, follow left 48%, follow right 39% |
+| Seeded XCS | 0 | 14% [7%, 26%] | 14% [7%, 26%] | 0% | Follow right wall 100% |
+| Seeded XCS | 1 | 14% [7%, 26%] | 14% [7%, 26%] | 0% | Follow right wall 100% |
+| Seeded XCS | 2 | 14% [7%, 26%] | 4% [1%, 13%] | 0% | Follow left wall 100% |
+| Unseeded XCS | 0 | 0% [0%, 7%] | 2% [0%, 10%] | 0% | Avoid obstacle 93%, follow right 7% |
+| Unseeded XCS | 1 | 14% [7%, 26%] | 14% [7%, 26%] | 0% | Follow right wall 100% |
+| Unseeded XCS | 2 | 14% [7%, 26%] | 14% [7%, 26%] | 0% | Follow right wall 100% |
+
+Rates have a 95% Wilson interval; behaviors are the share of decisions in Maze A. Maze B is similar: the XCS populations use the same single behavior, and the baseline goes to goal 20%, follows left 50% and right 30%. Over the three training seeds, seeded XCS reached the goal in 14% ± 0% of Maze A episodes and 11% ± 6% of Maze B episodes, and unseeded XCS in 9% ± 8% and 10% ± 7%.
+
+**XCS is clearly worse than the baseline.** In the paired comparison the baseline wins in all 12 cases (6 populations × 2 mazes), each with McNemar p < 0.001. For example, in Maze A against seeded XCS (seed 0), only the baseline reached the goal in 18 episodes and only XCS in 2.
+
+**Seeding made no difference.** Four of the six populations (seeded 0 and 1, unseeded 1 and 2) end up following the right wall in every decision and reach the goal on exactly the same episodes. A 14% goal rate is simply what following one wall achieves, which is also why it doesn't change in the unseen maze.
+
+**No collisions** in evaluation, for any controller. For XCS this comes from following walls, not from learning to avoid them.
+
+### What XCS learned
+
+`tools/inspect_population.py` checks what a population chooses in 7 situations with an obvious answer (for example, open space with the goal ahead should be go to goal). The seed rules alone choose sensibly in all 7.
+
+| Population | Sensible choices | Different behaviors chosen | Copies that are the all-# rule | Average # per rule |
+|---|---|---|---|---|
+| Seeded, seeds 0–2 | 3, 3, 3 of 7 | 1 | 38%, 37%, 40% | 13.9 of 15 |
+| Unseeded, seeds 0–2 | 2, 3, 3 of 7 | 2, 1, 1 | 46%, 46%, 50% | 13.9 of 15 |
+
+The predictions XCS uses to choose barely depend on the situation. In seeded XCS (seed 0), follow right wall is predicted between 5.2 and 6.2 in all 7 situations, and every other behavior between 3.2 and 4.9. So XCS learned which behavior is best *on average* and uses it everywhere. It never learned *when* to switch, which is the whole task. The 3 "sensible" answers are just the situations where following the right wall happens to be acceptable. Training also erased the seed rules: the seeded populations went from 7 of 7 to 3 of 7.
+
+More training didn't help. The goal rate during training was flat or falling in all six runs:
+
+| Training run | Goal, episodes 1–100 | 101–200 | 201–300 |
+|---|---|---|---|
+| Seeded, seed 0 | 16% | 18% | 14% |
+| Seeded, seed 1 | 13% | 10% | 8% |
+| Seeded, seed 2 | 18% | 9% | 13% |
+| Unseeded, seed 0 | 17% | 18% | 15% |
+| Unseeded, seed 1 | 12% | 13% | 10% |
+| Unseeded, seed 2 | 16% | 15% | 10% |
+
+The share of the population held by the all-# rule also grew with training: about 25% after 50 episodes in an earlier short run, 33–37% after 100, and 37–50% after 300.
+
+### Tuning XCS didn't fix it
+
+Before the full run, `run_tuning.py` tried four XCS settings, each trained for 100 episodes in Maze A and evaluated on 20 Maze A episodes. The baseline reached the goal in 30% of those 20.
+
+| Setting | XCS | Evaluation goal | Collisions | Switches per episode | Sensible choices | Behaviors chosen | All-# share |
+|---|---|---|---|---|---|---|---|
+| Default | unseeded | 5% | 0% | 190 | 2/7 | 3 | 37% |
+| Default | seeded | 20% | 0% | 1 | 3/7 | 1 | 33% |
+| More specific rules¹ | unseeded | 20% | 0% | 162 | 1/7 | 1 | 0% |
+| More specific rules¹ | seeded | 20% | 0% | 3 | 3/7 | 1 | 64% |
+| γ = 0.8 | unseeded | 15% | 15% | 0 | 3/7 | 1 | 27% |
+| γ = 0.8 | seeded | 15% | 15% | 0.6 | 2/7 | 2 | 24% |
+| Both | unseeded | 25% | 0% | 141 | 1/7 | 2 | 0% |
+| Both | seeded | 15% | 15% | 0 | 3/7 | 1 | 40% |
+
+¹ Wildcard probability 0.1 (default 0.33) and mutation probability 0.01 (default 0.04), so new rules start more specific. Full results in `results/tuning/summary.md`.
+
+No setting kept more than 3 of 7 sensible choices. γ = 0.8 collapsed to always go to goal, with 15% collisions. Without the all-# rule, unseeded XCS switched behavior on almost every decision, which is no better. The best goal rate (25%) is within the noise of 20 episodes and comes from a population that chooses sensibly in only 1 of 7 situations.
+
+### Why it fails
+
+The problem is in how the task is set up for learning, not in XCS's settings:
+
+1. **One decision barely matters.** The controller decides every 0.5 s, and in 0.5 s the robot moves about 9 cm. Whichever behavior it picks, it ends up in almost the same place, so the true values of the four behaviors in a given state differ by only a few points.
+2. **The value XCS learns from is very noisy.** An episode ends with +1000 at the goal or 0 at a timeout, and which one happens depends on the layout and on hundreds of later decisions, not on this one. The error of every rule stays far above the accuracy threshold ε0 = 10.
+3. **XCS then prefers general rules.** When specific rules are no more accurate than general ones, fitness is shared by numerosity, and general rules take part in more action sets and reproduce more often. The all-# rule for each behavior takes over, and its prediction is just that behavior's average value over every state.
+
+Raising ε0 wouldn't help: more rules would count as accurate, and numerosity would again decide. Scaling every reward down by the same factor is equivalent to raising ε0. The sensed state isn't the problem either: it changes on average every 1.6 decisions, so consecutive decisions do see different states.
+
+A fix that targets the first two causes is being tested: keep a behavior running until the sensed state changes (or for a minimum time) instead of re-deciding every 0.5 s, and shrink the goal and collision rewards relative to the progress reward. Its results will be added here.
 
 ## Limitations
 
