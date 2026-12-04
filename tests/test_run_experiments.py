@@ -33,6 +33,8 @@ class TestCommand(unittest.TestCase):
         self.assertEqual(rx.run_env("xcs_train", 1, 0, "a.csv", "m.json", base={}, seeded=True)["NAV_SEEDED"], "1")
         self.assertNotIn("NAV_SEED", env)
         self.assertEqual(rx.run_env("xcs_train", 1, 0, "a.csv", "m.json", base={}, xcs_seed=3)["NAV_SEED"], "3")
+        self.assertEqual(env["SUP_BLOCKS"], "random")
+        self.assertEqual(rx.run_env("baseline", 1, 0, "a.csv", "m.json", base={}, blocks="fixed")["SUP_BLOCKS"], "fixed")
 
 
 class TestSummary(unittest.TestCase):

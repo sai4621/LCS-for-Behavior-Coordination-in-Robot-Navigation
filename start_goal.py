@@ -5,6 +5,7 @@ there without touching a box or wall, and a start/goal pair is only used if
 both ends are in the same connected region of the grid. path_length gives the
 driving distance through the maze, which the supervisor uses for timeouts, and
 PathDistance gives the same distance from anywhere to one goal for the reward.
+place_blocks scatters the maze's loose blocks for a new layout each episode.
 """
 from collections import deque
 import heapq
@@ -16,6 +17,7 @@ ROBOT_RADIUS = 0.11
 CLEARANCE = 0.30
 RESOLUTION = 0.05
 MIN_DISTANCE = 2.0
+BLOCK_GAP = 0.5
 
 
 @dataclass
@@ -185,18 +187,45 @@ class PathDistance:
         return None
 
 
+def place_blocks(sizes, walls, arena_size, arena_center=(0.0, 0.0), rng=None, gap=BLOCK_GAP, max_tries=1000):
+    """Random poses for blocks of the given (size_x, size_y), at least gap from the arena edge, the walls
+    and each other, so the robot can always drive around a block and never gets squeezed next to one."""
+    rng = rng or random.Random()
+    placed = []
+    for size_x, size_y in sizes:
+        margin = math.hypot(size_x, size_y) / 2 + gap
+        half_x, half_y = arena_size[0] / 2 - margin, arena_size[1] / 2 - margin
+        if half_x <= 0 or half_y <= 0:
+            raise ValueError("arena too small for the blocks")
+        for _ in range(max_tries):
+            point = (rng.uniform(arena_center[0] - half_x, arena_center[0] + half_x),
+                     rng.uniform(arena_center[1] - half_y, arena_center[1] + half_y))
+            if not any(box.contains(point, margin) for box in walls + placed):
+                placed.append(Box(round(point[0], 3), round(point[1], 3), round(rng.uniform(-math.pi, math.pi), 3),
+                                  size_x, size_y))
+                break
+        else:
+            raise RuntimeError(f"no room for a {size_x}x{size_y} m block")
+    return placed
+
+
 class StartGoalSampler:
     """Same seed gives the same sequence of pairs, so every controller sees the same episodes."""
 
     def __init__(self, space, seed=0, min_distance=MIN_DISTANCE, clearance=CLEARANCE, max_tries=10000):
-        self.space = space
         self.rng = random.Random(seed)
         self.min_distance = min_distance
+        self.clearance = clearance
         self.max_tries = max_tries
-        self.candidates = sorted(space.point(i, j) for i, j in space.passable
-                                 if space.is_clear(space.point(i, j), clearance))
-        if len(self.candidates) < 2:
+        self.use_space(space)
+
+    def use_space(self, space):
+        """Sample from a new layout, carrying on with the same random sequence."""
+        candidates = sorted(space.point(i, j) for i, j in space.passable
+                            if space.is_clear(space.point(i, j), self.clearance))
+        if len(candidates) < 2:
             raise ValueError("not enough open space to place a start and goal")
+        self.space, self.candidates = space, candidates
 
     def sample(self):
         for _ in range(self.max_tries):
