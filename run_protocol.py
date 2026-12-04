@@ -27,7 +27,7 @@ import run_experiments as rx
 ROOT = Path(__file__).resolve().parent
 VARIANTS = ("unseeded", "seeded")
 WORLDS = {"maze_a": ROOT / "worlds" / "maze_01.wbt", "maze_b": ROOT / "worlds" / "maze_02.wbt",
-          "arena": ROOT / "worlds" / "open_arena.wbt"}
+          "arena": ROOT / "worlds" / "open_arena.wbt", "traps": ROOT / "worlds" / "trap_arena.wbt"}
 
 
 def plan(repeats, train_episodes, eval_episodes, out, xcs="", train_world="maze_a", eval_worlds=("maze_a", "maze_b")):
