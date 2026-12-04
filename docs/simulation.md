@@ -132,6 +132,8 @@ Holding fixed the all-# takeover, but most populations still followed one wall e
 - `memory=1` adds that fact as a 16th state bit: 1 while following a wall once the goal is at least 0.1 m closer than when following started. It uses the robot's own goal distance, not the map. With `--seeded`, the three "leave the wall" seed rules require the bit, as the baseline's rule does. The bit changing also ends a hold. `tools/inspect_population.py` adds two situations for 16-bit populations (following a wall with the goal open but not yet closer: keep following).
 - `worlds/open_arena.wbt` is Maze A's arena with no inner walls and 18 blocks (8 small, 6 × 1.0 m, 4 × 1.6 m) that move every episode. It is closer to the proposal's "random obstacles". The baseline reaches the goal in 75% of 20 episodes there, using go to goal 45% of the time.
 
+`worlds/trap_arena.wbt` sits between the open arena and the mazes: the same arena with 2 U-shaped and 2 L-shaped obstacles (arms 0.9–1.2 m) and 12 blocks (8 small, 4 × 1.0 m). A U is 0.9 m wide inside, so the robot can drive in and has to back out of it, the dead-end case the open arena lacks. SolidBoxes named `<shape> part(<n>)` move together as one rigid shape; all other blocks move alone, so Maze A, Maze B and the open arena get exactly the same layouts as before. The baseline reaches the goal in 70% of 20 episodes (seed 1000).
+
 ```
 caffeinate -i python3 run_tuning.py --memory --world worlds/open_arena.wbt --out results/tuning_arena
 caffeinate -i python3 run_tuning.py --memory --out results/tuning_memory
