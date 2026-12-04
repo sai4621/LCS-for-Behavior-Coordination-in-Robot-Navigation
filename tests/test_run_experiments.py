@@ -34,6 +34,8 @@ class TestCommand(unittest.TestCase):
         self.assertNotIn("NAV_SEED", env)
         self.assertEqual(rx.run_env("xcs_train", 1, 0, "a.csv", "m.json", base={}, xcs_seed=3)["NAV_SEED"], "3")
         self.assertEqual(env["SUP_BLOCKS"], "random")
+        self.assertNotIn("NAV_XCS", env)
+        self.assertEqual(rx.run_env("xcs_train", 1, 0, "a.csv", "m.json", base={}, xcs="gamma=0.8")["NAV_XCS"], "gamma=0.8")
         self.assertEqual(rx.run_env("baseline", 1, 0, "a.csv", "m.json", base={}, blocks="fixed")["SUP_BLOCKS"], "fixed")
 
 
@@ -75,7 +77,7 @@ class TestArgs(unittest.TestCase):
     def args(self, modes, **kwargs):
         values = {"modes": modes, "episodes": 5, "seed": 1000, "out": self.out,
                   "model": self.out / "pop.json", "resume": False, "overwrite": False,
-                  "seeded": False, "name": None}
+                  "seeded": False, "name": None, "xcs": ""}
         values.update(kwargs)
         return argparse.Namespace(**values)
 
@@ -102,6 +104,13 @@ class TestArgs(unittest.TestCase):
         for modes, resume in ((["baseline"], False), (["xcs_train"], True)):
             with self.assertRaises(SystemExit):
                 rx.check_args(self.args(modes, seed=0, seeded=True, resume=resume))
+
+    def test_xcs_settings(self):
+        rx.check_args(self.args(["xcs_train"], xcs="gamma=0.8,error_threshold=5"))
+        for kwargs in ({"xcs": "gamma=0.8"}, {"xcs": "gamma=0.8", "resume": True}, {"xcs": "speed=2"}):
+            modes = ["xcs_train"] if "speed=2" in kwargs["xcs"] or kwargs.get("resume") else ["baseline"]
+            with self.assertRaises(SystemExit):
+                rx.check_args(self.args(modes, **kwargs))
 
     def test_name(self):
         (self.out / "baseline.csv").write_text("x")

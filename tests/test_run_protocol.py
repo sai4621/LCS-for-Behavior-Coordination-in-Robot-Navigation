@@ -30,6 +30,12 @@ class TestPlan(unittest.TestCase):
         worlds = {Path(args[args.index("--world") + 1]).name for args in evals}
         self.assertEqual(worlds, {"maze_01.wbt", "maze_02.wbt"})
 
+    def test_xcs_settings_only_for_training(self):
+        runs = rp.plan(1, 10, 5, self.out, xcs="gamma=0.8")
+        for _, args in runs:
+            self.assertEqual("--xcs" in args, args[0] == "xcs_train")
+        self.assertTrue(all("--xcs" not in args for _, args in self.runs))
+
     def test_names_match_csvs(self):
         for csv_path, args in self.runs:
             name = args[args.index("--name") + 1] if "--name" in args else args[0]
