@@ -157,6 +157,17 @@ class TestBlocks(unittest.TestCase):
             space = FreeSpace((4.0, 4.0), [self.WALL] + self.place(seed))
             self.assertEqual(len(set(space.region.values())), 2)  # still just the two sides of the wall
 
+    def test_largest_first_keeps_input_order(self):
+        sizes = [(0.15, 0.25)] * 3 + [(0.15, 1.6)] * 2
+        for seed in range(20):
+            blocks = place_blocks(sizes, [], (6.0, 6.0), rng=random.Random(seed))
+            self.assertEqual([(b.size_x, b.size_y) for b in blocks], sizes)
+
+    def test_open_arena_always_fits(self):
+        sizes = [(0.15, 0.25)] * 8 + [(0.15, 1.0)] * 6 + [(0.15, 1.6)] * 4  # worlds/open_arena.wbt
+        for seed in range(50):
+            place_blocks(sizes, [], (8.0, 8.0), rng=random.Random(seed))
+
     def test_no_room(self):
         with self.assertRaises(RuntimeError):
             place_blocks([(0.4, 0.4)] * 20, [self.WALL], (4.0, 4.0), rng=random.Random(0), max_tries=50)

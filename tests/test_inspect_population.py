@@ -4,8 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
-from inspect_population import PROBES, inspect, report  # noqa: E402
-from seed_rules import SEED_RULES  # noqa: E402
+from inspect_population import MEMORY_PROBES, PROBES, inspect, report  # noqa: E402
+from seed_rules import SEED_RULES, SEED_RULES_MEMORY  # noqa: E402
 from xcs import Classifier, XCS  # noqa: E402
 
 
@@ -17,6 +17,14 @@ class TestInspect(unittest.TestCase):
         self.assertEqual(result["sensible"], len(PROBES))
         self.assertEqual(result["distinct_choices"], 4)
         self.assertEqual(result["general_share"], 0.0)
+
+    def test_memory_seed_rules_are_sensible(self):
+        agent = XCS(16)
+        agent.seed(SEED_RULES_MEMORY)
+        result = inspect(agent)
+        self.assertEqual(len(result["probes"]), len(PROBES) + len(MEMORY_PROBES))
+        self.assertEqual(result["sensible"], len(result["probes"]))
+        self.assertIn("of 16 bits", report(result))
 
     def test_general_rules_pick_one_behavior(self):
         agent = XCS(15)
