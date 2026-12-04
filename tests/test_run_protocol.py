@@ -30,6 +30,11 @@ class TestPlan(unittest.TestCase):
         worlds = {Path(args[args.index("--world") + 1]).name for args in evals}
         self.assertEqual(worlds, {"maze_01.wbt", "maze_02.wbt"})
 
+    def test_other_worlds(self):
+        runs = rp.plan(1, 10, 5, self.out, train_world="arena", eval_worlds=["arena"])
+        self.assertEqual({Path(args[args.index("--world") + 1]).name for _, args in runs}, {"open_arena.wbt"})
+        self.assertEqual({csv_path.parent.name for csv_path, args in runs if args[0] != "xcs_train"}, {"eval_arena"})
+
     def test_xcs_settings_only_for_training(self):
         runs = rp.plan(1, 10, 5, self.out, xcs="gamma=0.8")
         for _, args in runs:
