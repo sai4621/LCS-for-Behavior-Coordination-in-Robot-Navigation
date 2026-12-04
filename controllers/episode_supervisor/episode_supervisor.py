@@ -19,7 +19,7 @@ from controller import Supervisor  # noqa: E402
 
 import supervisor_utils as su  # noqa: E402
 from behaviors import CONFIG as BEHAVIOR_CONFIG  # noqa: E402
-from start_goal import Box, FreeSpace, StartGoalSampler, place_blocks  # noqa: E402
+from start_goal import Box, FreeSpace, StartGoalSampler, group_parts, place_shapes  # noqa: E402
 
 
 RESET_GRACE = 0.1  # s after a reset before contacts count, so the old pose's contacts are ignored
@@ -83,6 +83,7 @@ class EpisodeSupervisor:
 
     def free_space(self):
         self.arena_size, self.arena_center, self.walls, self.blocks = None, (0.0, 0.0), [], []
+        self.shapes = []
         children = self.supervisor.getRoot().getField("children")
         for index in range(children.getCount()):
             node = children.getMFNode(index)
@@ -100,15 +101,21 @@ class EpisodeSupervisor:
                     self.walls.append(box)
         if self.arena_size is None:
             return None
+        keys = [su.block_group(node.getField("name").getSFString(), i) for i, (node, _) in enumerate(self.blocks)]
+        self.shapes = group_parts([box for _, box in self.blocks], keys)
         print(f"[sup] free space: {self.arena_size[0]}x{self.arena_size[1]} m arena, {len(self.walls)} walls, "
-              f"{len(self.blocks)} blocks", flush=True)
+              f"{len(self.blocks)} blocks in {len(self.shapes)} shapes", flush=True)
         return FreeSpace(self.arena_size, self.walls + [box for _, box in self.blocks], self.arena_center)
 
     def move_blocks(self):
         """New random spots for the blocks, then a new free space and map to match."""
         nodes = [node for node, _ in self.blocks]
-        boxes = place_blocks([(box.size_x, box.size_y) for _, box in self.blocks], self.walls,
-                             self.arena_size, self.arena_center, self.block_rng)
+        boxes = [None] * len(nodes)
+        placed = place_shapes([parts for _, parts in self.shapes], self.walls, self.arena_size, self.arena_center,
+                              self.block_rng)
+        for (indices, _), parts in zip(self.shapes, placed):
+            for i, box in zip(indices, parts):
+                boxes[i] = box
         for node, box in zip(nodes, boxes):
             translation = node.getField("translation")
             translation.setSFVec3f([box.x, box.y, translation.getSFVec3f()[2]])

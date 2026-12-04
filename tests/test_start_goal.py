@@ -3,7 +3,7 @@ import unittest
 
 import random
 
-from start_goal import Box, FreeSpace, StartGoalSampler, place_blocks
+from start_goal import Box, FreeSpace, StartGoalSampler, group_parts, place_blocks, place_shapes
 
 
 def split_arena():
@@ -167,6 +167,27 @@ class TestBlocks(unittest.TestCase):
         sizes = [(0.15, 0.25)] * 8 + [(0.15, 1.0)] * 6 + [(0.15, 1.6)] * 4  # worlds/open_arena.wbt
         for seed in range(50):
             place_blocks(sizes, [], (8.0, 8.0), rng=random.Random(seed))
+
+    def test_shapes_stay_rigid_and_apart(self):
+        u_shape = [Box(-0.45, 0.0, 0.0, 0.15, 1.2), Box(0.0, 0.525, 0.0, 0.9, 0.15), Box(0.0, -0.525, 0.0, 0.9, 0.15)]
+        for seed in range(20):
+            shapes = place_shapes([u_shape, u_shape] + [[Box(0, 0, 0, 0.15, 0.25)]] * 6, [], (8.0, 8.0),
+                                  rng=random.Random(seed))
+            for placed in shapes[:2]:
+                for i in range(3):
+                    for j in range(i + 1, 3):
+                        self.assertAlmostEqual(math.dist((placed[i].x, placed[i].y), (placed[j].x, placed[j].y)),
+                                               math.dist((u_shape[i].x, u_shape[i].y), (u_shape[j].x, u_shape[j].y)),
+                                               places=2)
+            space = FreeSpace((8.0, 8.0), [part for parts in shapes for part in parts])
+            self.assertEqual(len(set(space.region.values())), 1)  # nothing cut off, the U's inside included
+
+    def test_group_parts(self):
+        boxes = [Box(1.0, 1.0, 0.3, 0.15, 0.25), Box(2.0, 0.0, 0.0, 0.15, 1.0), Box(2.0, 1.0, 1.57, 0.15, 1.0)]
+        shapes = group_parts(boxes, ["a", "u", "u"])
+        self.assertEqual([indices for indices, _ in shapes], [[0], [1, 2]])
+        self.assertEqual(shapes[0][1], [Box(0.0, 0.0, 0.0, 0.15, 0.25)])
+        self.assertEqual([(part.x, part.y, part.yaw) for part in shapes[1][1]], [(0.0, -0.5, 0.0), (0.0, 0.5, 1.57)])
 
     def test_no_room(self):
         with self.assertRaises(RuntimeError):

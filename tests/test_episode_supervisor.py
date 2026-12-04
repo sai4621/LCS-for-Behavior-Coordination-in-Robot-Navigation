@@ -11,7 +11,10 @@ PATH = Path(__file__).resolve().parents[1] / "controllers" / "episode_supervisor
 
 class FakeField:
     def __init__(self, value):
-        self.value = list(value)
+        self.value = value if isinstance(value, str) else list(value)
+
+    def getSFString(self):
+        return self.value
 
     def getSFVec3f(self):
         return self.value
@@ -33,8 +36,8 @@ class FakeField:
 
 
 class FakeNode:
-    def __init__(self, position, yaw=0.0, type_name="Robot", def_name="", **fields):
-        self.fields = {"translation": FakeField(position), "rotation": FakeField([0, 0, 1, yaw])}
+    def __init__(self, position, yaw=0.0, type_name="Robot", def_name="", name="solid", **fields):
+        self.fields = {"translation": FakeField(position), "rotation": FakeField([0, 0, 1, yaw]), "name": FakeField(name)}
         self.fields.update({name: FakeField(value) for name, value in fields.items()})
         self.type_name = type_name
         self.def_name = def_name
@@ -135,7 +138,7 @@ episode_supervisor = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(episode_supervisor)
 
 
-def make(goal=True, episodes=0, block=False, **kwargs):
+def make(goal=True, episodes=0, block=False, u_shape=False, **kwargs):
     nodes = {
         "TURTLEBOT": FakeNode((-0.75, 1.59, 0.01), yaw=math.pi / 2),
         "ARENA": FakeNode((0, 0, 0), type_name="RectangleArena", floorSize=[4.0, 4.0]),
@@ -143,6 +146,10 @@ def make(goal=True, episodes=0, block=False, **kwargs):
     }
     if block:
         nodes["BLOCK"] = FakeNode((1.0, 1.0, 0.125), type_name="SolidBox", size=[0.15, 0.25, 0.25])
+    if u_shape:  # a small U (back and two arms) that fits beside the wall in the 4 x 4 m arena
+        nodes["U1"] = FakeNode((-1.2, -1.0, 0.125), type_name="SolidBox", name="trap part(1)", size=[0.08, 0.5, 0.25])
+        nodes["U2"] = FakeNode((-1.0, -0.8, 0.125), type_name="SolidBox", name="trap part(2)", size=[0.4, 0.08, 0.25])
+        nodes["U3"] = FakeNode((-1.0, -1.2, 0.125), type_name="SolidBox", name="trap part(3)", size=[0.4, 0.08, 0.25])
     if goal:
         nodes["GOAL"] = FakeNode((3.0, -3.08, 0.025), type_name="SolidBox", def_name="GOAL", size=[1, 1, 0.05])
     fake = FakeSupervisor(nodes)
@@ -341,6 +348,22 @@ class TestRandomBlocks(unittest.TestCase):
             self.assertTrue(sup.space.connected(fake.nodes["TURTLEBOT"].fields["translation"].value[:2], reset["goal"]))
         self.assertEqual(block.physics_resets, 3)
         self.assertEqual(len({tuple(spot) for spot in spots}), 3)
+
+    def test_shape_moves_as_one(self):
+        sup, fake = make(u_shape=True, starts="random", blocks="random", seed=3, min_distance=0.5)
+        self.assertEqual(len(sup.shapes), 1)
+
+        def corners():
+            return [fake.nodes[f"U{i}"].fields["translation"].value[:2] for i in (1, 2, 3)]
+
+        before = corners()
+        sup.handle(end_message(1))
+        after = corners()
+        self.assertNotEqual(before, after)
+        # rigid: the distances between the parts don't change
+        for i in range(3):
+            for j in range(i + 1, 3):
+                self.assertAlmostEqual(math.dist(before[i], before[j]), math.dist(after[i], after[j]), places=2)
 
     def test_same_seed_same_layouts(self):
         layouts = []

@@ -13,6 +13,12 @@ GOAL_RADIUS = 0.15
 BLOCK_HEIGHT = 0.25  # SolidBoxes this tall or shorter are loose blocks, walls are taller
 
 
+def block_group(name, index):
+    """Blocks named "<shape> part(<n>)" move together as one shape (an L or a U); others move alone."""
+    shape, sep, _ = name.rpartition(" part(")
+    return shape if sep else f"block {index}"
+
+
 def encode_message(message):
     if not isinstance(message, dict) or not isinstance(message.get("type"), str):
         raise ValueError("message must be a dict with a 'type'")
