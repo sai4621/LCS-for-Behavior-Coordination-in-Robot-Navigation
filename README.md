@@ -55,7 +55,7 @@ Details: [docs/simulation.md](docs/simulation.md#batch-runs).
 Short runs to compare XCS settings, and a look inside a trained population:
 ```
 python3 run_tuning.py --out results/tuning
-python3 tools/inspect_population.py results/tuning/default/models/seeded.json
+python3 tools/inspect_population.py results/tuning/hold_2/models/seeded.json
 ```
 
 Report draft (simulation, reward, evaluation): [docs/report-simulation-evaluation.md](docs/report-simulation-evaluation.md).
