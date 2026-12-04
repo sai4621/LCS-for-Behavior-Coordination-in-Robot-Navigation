@@ -2,7 +2,7 @@ import math
 import unittest
 
 from behaviors import AVOID_OBSTACLE, FOLLOW_LEFT_WALL, FOLLOW_RIGHT_WALL, GO_TO_GOAL
-from seed_rules import SEED_RULES
+from seed_rules import SEED_RULES, SEED_RULES_MEMORY
 from state_encoder import encode_state
 from xcs import XCS
 
@@ -63,6 +63,14 @@ class TestSeedRules(unittest.TestCase):
         self.agent.update(s, AVOID_OBSTACLE, 0.0, None, True)
         rule = next(r for r in self.agent.population if r.action == AVOID_OBSTACLE and r.matches(s))
         self.assertAlmostEqual(rule.prediction, 320.0)
+
+    def test_memory_rules_leave_only_when_closer(self):
+        agent = XCS(16, epsilon=0, seed=1)
+        agent.seed(SEED_RULES_MEMORY)
+        following_open = state(L=0.5, active=FOLLOW_LEFT_WALL)
+        self.assertEqual(agent.select_action(following_open + "1", explore=False), GO_TO_GOAL)
+        self.assertEqual(agent.select_action(following_open + "0", explore=False), FOLLOW_LEFT_WALL)
+        self.assertEqual(agent.select_action(state() + "0", explore=False), GO_TO_GOAL)
 
     def test_bad_seed_rejected(self):
         with self.assertRaises(ValueError):

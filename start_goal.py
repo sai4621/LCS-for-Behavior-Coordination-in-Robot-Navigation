@@ -189,10 +189,12 @@ class PathDistance:
 
 def place_blocks(sizes, walls, arena_size, arena_center=(0.0, 0.0), rng=None, gap=BLOCK_GAP, max_tries=1000):
     """Random poses for blocks of the given (size_x, size_y), at least gap from the arena edge, the walls
-    and each other, so the robot can always drive around a block and never gets squeezed next to one."""
+    and each other, so the robot can always drive around a block and never gets squeezed next to one.
+    The largest blocks are placed first (they need the most room) and the poses come back in the order given."""
     rng = rng or random.Random()
     placed = []
-    for size_x, size_y in sizes:
+    order = sorted(range(len(sizes)), key=lambda i: -math.hypot(*sizes[i]))  # stable: equal sizes keep their order
+    for size_x, size_y in (sizes[i] for i in order):
         margin = math.hypot(size_x, size_y) / 2 + gap
         half_x, half_y = arena_size[0] / 2 - margin, arena_size[1] / 2 - margin
         if half_x <= 0 or half_y <= 0:
@@ -206,7 +208,10 @@ def place_blocks(sizes, walls, arena_size, arena_center=(0.0, 0.0), rng=None, ga
                 break
         else:
             raise RuntimeError(f"no room for a {size_x}x{size_y} m block")
-    return placed
+    poses = [None] * len(sizes)
+    for i, box in zip(order, placed):
+        poses[i] = box
+    return poses
 
 
 class StartGoalSampler:

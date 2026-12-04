@@ -32,13 +32,16 @@ def condition(F="##", FL="##", FR="##", L="##", R="##", goal="##", stuck="#", ac
     return F + FL + FR + L + R + goal + stuck + active
 
 
-def _rules():
+def _rules(memory=False):
     ahead, left, right = GOAL_CODES["ahead"], GOAL_CODES["left"], GOAL_CODES["right"]
+    # With the memory bit (decisions.py), leave a wall only once closer to the goal than where following
+    # started, as the baseline's Bug2 rule does. Every other rule ignores the bit.
+    leave, other = ("1", "#") if memory else ("", "")
     rules = [
-        (condition(F=NEAR), AVOID_OBSTACLE, EMERGENCY),
-        (condition(F=OPEN, goal=ahead, active=FOLLOWING), GO_TO_GOAL, LEAVE),
-        (condition(FL=OPEN, L=OPEN, goal=left, active=FOLLOWING), GO_TO_GOAL, LEAVE),
-        (condition(FR=OPEN, R=OPEN, goal=right, active=FOLLOWING), GO_TO_GOAL, LEAVE),
+        (condition(F=NEAR) + other, AVOID_OBSTACLE, EMERGENCY),
+        (condition(F=OPEN, goal=ahead, active=FOLLOWING) + leave, GO_TO_GOAL, LEAVE),
+        (condition(FL=OPEN, L=OPEN, goal=left, active=FOLLOWING) + leave, GO_TO_GOAL, LEAVE),
+        (condition(FR=OPEN, R=OPEN, goal=right, active=FOLLOWING) + leave, GO_TO_GOAL, LEAVE),
         (condition(active=format(FOLLOW_LEFT_WALL, "02b")), FOLLOW_LEFT_WALL, KEEP),
         (condition(active=format(FOLLOW_RIGHT_WALL, "02b")), FOLLOW_RIGHT_WALL, KEEP),
         (condition(L=BLOCKED, goal=left, active=NOT_FOLLOWING), FOLLOW_LEFT_WALL, START),
@@ -47,15 +50,19 @@ def _rules():
         (condition(FR=BLOCKED, goal=right, active=NOT_FOLLOWING), FOLLOW_RIGHT_WALL, START),
         (condition(active=NOT_FOLLOWING), GO_TO_GOAL, DEFAULT),
     ]
+    rules = rules[:4] + [(cond + other, action, priority) for cond, action, priority in rules[4:]]
     # goal ahead but blocked, or stuck with something ahead: wall on the nearer side, either if no side is near
     for front, stuck in ((BLOCKED, "#"), (FAR, "1")):
         rules += [
-            (condition(F=front, FL=BLOCKED, goal=ahead, stuck=stuck, active=NOT_FOLLOWING), FOLLOW_LEFT_WALL, START + 10),
-            (condition(F=front, FR=BLOCKED, goal=ahead, stuck=stuck, active=NOT_FOLLOWING), FOLLOW_RIGHT_WALL, START + 10),
-            (condition(F=front, goal=ahead, stuck=stuck, active=NOT_FOLLOWING), FOLLOW_LEFT_WALL, START),
-            (condition(F=front, goal=ahead, stuck=stuck, active=NOT_FOLLOWING), FOLLOW_RIGHT_WALL, START),
+            (condition(F=front, FL=BLOCKED, goal=ahead, stuck=stuck, active=NOT_FOLLOWING) + other,
+             FOLLOW_LEFT_WALL, START + 10),
+            (condition(F=front, FR=BLOCKED, goal=ahead, stuck=stuck, active=NOT_FOLLOWING) + other,
+             FOLLOW_RIGHT_WALL, START + 10),
+            (condition(F=front, goal=ahead, stuck=stuck, active=NOT_FOLLOWING) + other, FOLLOW_LEFT_WALL, START),
+            (condition(F=front, goal=ahead, stuck=stuck, active=NOT_FOLLOWING) + other, FOLLOW_RIGHT_WALL, START),
         ]
     return rules
 
 
 SEED_RULES = _rules()
+SEED_RULES_MEMORY = _rules(memory=True)  # 16 bits, for memory=1
