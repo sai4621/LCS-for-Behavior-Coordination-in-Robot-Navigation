@@ -24,7 +24,8 @@ NEAR, MEDIUM, FAR, CLEAR = 0.2, 0.5, 1.0, 3.0
 AHEAD, LEFT, RIGHT = 0.0, math.pi / 2, -math.pi / 2
 GO_TO_GOAL, AVOID, FOLLOW_LEFT, FOLLOW_RIGHT = range(4)
 
-# name, sectors (F, FL, FR, L, R), goal bearing, stuck, active behavior, sensible choices
+# name, sectors (F, FL, FR, L, R), goal bearing, stuck, active behavior, sensible choices[, memory bit]
+# The memory bit (decisions.py) is 0 unless given; it only matters for 16-bit populations.
 PROBES = [
     ("open, goal ahead", [CLEAR] * 5, AHEAD, False, GO_TO_GOAL, {GO_TO_GOAL}),
     ("wall close ahead, goal ahead", [NEAR, MEDIUM, MEDIUM, FAR, FAR], AHEAD, False, GO_TO_GOAL,
@@ -32,11 +33,18 @@ PROBES = [
     ("goal left, wall on the left", [CLEAR, MEDIUM, CLEAR, MEDIUM, CLEAR], LEFT, False, GO_TO_GOAL, {FOLLOW_LEFT}),
     ("goal right, wall on the right", [CLEAR, CLEAR, MEDIUM, CLEAR, MEDIUM], RIGHT, False, GO_TO_GOAL, {FOLLOW_RIGHT}),
     ("following left wall, goal ahead and open", [CLEAR, CLEAR, CLEAR, MEDIUM, CLEAR], AHEAD, False, FOLLOW_LEFT,
-     {GO_TO_GOAL}),
+     {GO_TO_GOAL}, "1"),
     ("following right wall, goal ahead and open", [CLEAR, CLEAR, CLEAR, CLEAR, MEDIUM], AHEAD, False, FOLLOW_RIGHT,
-     {GO_TO_GOAL}),
+     {GO_TO_GOAL}, "1"),
     ("stuck facing a wall, goal ahead", [MEDIUM, MEDIUM, FAR, FAR, FAR], AHEAD, True, GO_TO_GOAL,
      {FOLLOW_LEFT, FOLLOW_RIGHT}),
+]
+# Only with the memory bit: goal ahead and open but no closer than where following started (Bug2: keep following)
+MEMORY_PROBES = [
+    ("following left wall, open, not closer yet", [CLEAR, CLEAR, CLEAR, MEDIUM, CLEAR], AHEAD, False, FOLLOW_LEFT,
+     {FOLLOW_LEFT}, "0"),
+    ("following right wall, open, not closer yet", [CLEAR, CLEAR, CLEAR, CLEAR, MEDIUM], AHEAD, False, FOLLOW_RIGHT,
+     {FOLLOW_RIGHT}, "0"),
 ]
 
 
@@ -45,8 +53,9 @@ def inspect(agent):
     general = sum(rule.numerosity for rule in agent.population if set(rule.condition) == {"#"})
     wildcards = sum(rule.condition.count("#") * rule.numerosity for rule in agent.population)
     probes = []
-    for name, sectors, bearing, stuck, active, sensible in PROBES:
-        state = encode_state(sectors, bearing, stuck, active)
+    memory = agent.state_length > 15
+    for name, sectors, bearing, stuck, active, sensible, *bit in PROBES + (MEMORY_PROBES if memory else []):
+        state = encode_state(sectors, bearing, stuck, active) + ((bit or ["0"])[0] if memory else "")
         predictions = agent.prediction_array(agent.get_match_set(state, cover=False))
         best = max(predictions, key=predictions.get) if predictions else None
         probes.append({"situation": name, "state": state, "choice": best, "sensible": best in sensible,
@@ -65,8 +74,8 @@ def inspect(agent):
 def report(result):
     lines = [f"{result['rules']} rules ({result['numerosity']} with copies), "
              f"{result['general_share']:.0%} of copies are the all-# rule, "
-             f"{result['mean_wildcards']:.1f} of 15 bits are # on average",
-             f"sensible choice in {result['sensible']}/{len(PROBES)} situations, "
+             f"{result['mean_wildcards']:.1f} of {len(result['probes'][0]['state'])} bits are # on average",
+             f"sensible choice in {result['sensible']}/{len(result['probes'])} situations, "
              f"{result['distinct_choices']} different behaviors chosen", ""]
     for probe in result["probes"]:
         choice = "-" if probe["choice"] is None else ACTIONS[probe["choice"]]

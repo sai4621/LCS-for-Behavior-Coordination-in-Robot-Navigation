@@ -51,7 +51,7 @@ import decisions  # noqa: E402
 import reward  # noqa: E402
 import sensors  # noqa: E402
 from baseline import Baseline  # noqa: E402
-from seed_rules import SEED_RULES  # noqa: E402
+from seed_rules import SEED_RULES, SEED_RULES_MEMORY  # noqa: E402
 from start_goal import FreeSpace, PathDistance  # noqa: E402
 from xcs import ACTIONS, XCS  # noqa: E402
 
@@ -178,12 +178,15 @@ class NavigationController:
         if self.cfg["mode"] == "xcs_eval":
             raise FileNotFoundError(f"xcs_eval needs a trained population at {path}")
         parameters, training = self.cfg["xcs"]
-        agent = XCS(STATE_LENGTH, seed=self.cfg["seed"], **parameters)
+        agent = XCS(STATE_LENGTH + training.get("memory", 0), seed=self.cfg["seed"], **parameters)
         agent.training = training
         if parameters or training:
             print(f"[nav] XCS settings: {parameters | training}", flush=True)
         if self.cfg["seeded"]:
-            agent.seed(SEED_RULES)
+            # the priorities are on the +1000 goal scale; keep them on the scale XCS will learn
+            scale = training.get("goal_reward", reward.GOAL_REWARD) / reward.GOAL_REWARD
+            rules = SEED_RULES_MEMORY if training.get("memory") else SEED_RULES
+            agent.seed([(condition, action, priority * scale) for condition, action, priority in rules])
             print(f"[nav] starting a new XCS population from {len(SEED_RULES)} hand-written rules", flush=True)
         else:
             print("[nav] starting a new XCS population", flush=True)
@@ -224,6 +227,7 @@ class NavigationController:
         self.prev_progress_distance = None
         self.chosen_time = None
         self.held_reward = None
+        self.wall_memory = decisions.WallMemory()
         self.pending_reward = 0.0
         self.pending_done = False
         self.pending_outcome = None
@@ -407,6 +411,8 @@ class NavigationController:
 
     def decide(self, obs, t, outcome):
         state = obs.encode()
+        if self.training["memory"]:
+            state += self.wall_memory.bit(self.action, obs.goal_distance)
         if self.prev_state is not None:
             self.collect_reward(obs, outcome)
         if outcome is not None:
@@ -421,6 +427,7 @@ class NavigationController:
             if self.prev_state is not None:
                 self.learn(state, done=False)
             action = self.choose_action(obs, state)
+            self.wall_memory.chosen(self.action, action, obs.goal_distance)
             if action != self.action:
                 self.switches += 1
             self.action = action

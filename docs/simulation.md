@@ -127,6 +127,16 @@ Changing XCS's own parameters didn't fix it (fewer `#` in new rules, less mutati
 
 The four settings tried are `hold=2`, smaller rewards (`goal_reward=100,collision_reward=-50`), both, and both with more specific new rules.
 
+Holding fixed the all-# takeover, but most populations still followed one wall everywhere. The 15-bit state can't tell whether leaving a wall is progress: "following a wall, goal ahead and open" looks the same at a dead end as past the obstacle. The baseline knows the difference from memory (Bug2: leave once closer to the goal than where following started). So:
+
+- `memory=1` adds that fact as a 16th state bit: 1 while following a wall once the goal is at least 0.1 m closer than when following started. It uses the robot's own goal distance, not the map. With `--seeded`, the three "leave the wall" seed rules require the bit, as the baseline's rule does. The bit changing also ends a hold. `tools/inspect_population.py` adds two situations for 16-bit populations (following a wall with the goal open but not yet closer: keep following).
+- `worlds/open_arena.wbt` is Maze A's arena with no inner walls and 18 blocks (8 small, 6 × 1.0 m, 4 × 1.6 m) that move every episode. It is closer to the proposal's "random obstacles". The baseline reaches the goal in 75% of 20 episodes there, using go to goal 45% of the time.
+
+```
+caffeinate -i python3 run_tuning.py --memory --world worlds/open_arena.wbt --out results/tuning_arena
+caffeinate -i python3 run_tuning.py --memory --out results/tuning_memory
+```
+
 `evaluate.py` labels each run by its file name, and averages runs named `<name>_r<N>` into a mean ± std over training seeds. `--train` takes several training CSVs or a folder and draws a learning curve for each.
 
 The same seed gives exactly the same results run to run (checked by running the baseline twice and comparing the CSVs). Each episode does depend a little on the ones before it, because the LiDAR turret and wheel joints keep their state across resets, so compare modes over the same number of episodes from the same seed.
