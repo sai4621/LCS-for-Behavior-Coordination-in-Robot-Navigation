@@ -43,7 +43,8 @@ def webots_command(webots, world, gui=False):
     return [webots, "--batch", *view, "--stdout", "--stderr", str(world)]
 
 
-def run_env(mode, episodes, seed, log, model, base=None, seeded=False, xcs_seed=None, blocks="random", xcs=""):
+def run_env(mode, episodes, seed, log, model, base=None, seeded=False, xcs_seed=None, blocks="random", xcs="",
+            checkpoint=0, condense=0):
     """Environment for one run. Other NAV_/SUP_ variables already set are passed through."""
     env = dict(os.environ if base is None else base)
     env.update({
@@ -61,6 +62,10 @@ def run_env(mode, episodes, seed, log, model, base=None, seeded=False, xcs_seed=
         env["NAV_SEED"] = str(xcs_seed)
     if xcs:
         env["NAV_XCS"] = xcs
+    if checkpoint:
+        env["NAV_CHECKPOINT"] = str(checkpoint)
+    if condense:
+        env["NAV_CONDENSE_AFTER"] = str(episodes - condense)
     return env
 
 
@@ -109,6 +114,12 @@ def check_args(args):
             parse_settings(args.xcs)
         except ValueError as error:
             raise SystemExit(f"--xcs: {error}")
+    if (args.checkpoint or args.condense) and "xcs_train" not in args.modes:
+        raise SystemExit("--checkpoint and --condense only apply to xcs_train")
+    if args.checkpoint < 0:
+        raise SystemExit("--checkpoint must be at least 0")
+    if not 0 <= args.condense < args.episodes:
+        raise SystemExit("--condense must be at least 0 and fewer than --episodes")
     if "xcs_train" in args.modes and args.seed >= EVAL_SEED:
         print(f"warning: training on seed {args.seed}, which is in the evaluation range (>= {EVAL_SEED})")
     if args.name and len(args.modes) != 1:
@@ -125,7 +136,9 @@ def run_mode(args, webots, mode):
     if log.exists():
         log.unlink()
     env = run_env(mode, args.episodes, args.seed, log.resolve(), args.model.resolve(), seeded=args.seeded,
-                  xcs_seed=args.xcs_seed, blocks="fixed" if args.fixed_blocks else "random", xcs=args.xcs)
+                  xcs_seed=args.xcs_seed, blocks="fixed" if args.fixed_blocks else "random", xcs=args.xcs,
+                  checkpoint=args.checkpoint if mode == "xcs_train" else 0,
+                  condense=args.condense if mode == "xcs_train" else 0)
     started = time.time()
     with (args.out / f"{name}.log").open("w", encoding="utf-8") as output:
         result = subprocess.run(webots_command(webots, args.world, args.gui), env=env, stdout=output,
@@ -149,6 +162,10 @@ def main(argv=None):
     parser.add_argument("--seeded", action="store_true", help="start a new population from the hand-written rules")
     parser.add_argument("--xcs", default="", help="settings for a new XCS population, e.g. gamma=0.8,hold=2 (see decisions.py)")
     parser.add_argument("--xcs-seed", type=int, default=None, help="XCS random seed (default: the controller's)")
+    parser.add_argument("--checkpoint", type=int, default=0,
+                        help="xcs_train also saves the population every N episodes as <model>_ep<N>.json")
+    parser.add_argument("--condense", type=int, default=0,
+                        help="xcs_train condenses for the last N episodes: GA without crossover or mutation")
     parser.add_argument("--fixed-blocks", action="store_true", help="keep the blocks where the world puts them")
     parser.add_argument("--name", help="file name for the CSV and log instead of the mode (single mode only)")
     parser.add_argument("--overwrite", action="store_true", help="replace existing CSVs in --out")

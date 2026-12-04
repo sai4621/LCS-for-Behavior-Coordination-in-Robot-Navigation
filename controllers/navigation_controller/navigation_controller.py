@@ -12,6 +12,8 @@ environment variables NAV_MODE / NAV_GOAL / ... which take precedence):
     progress=path|straight       reward progress along the shortest path (needs the Supervisor's map) or straight-line
     log=<path>            episode CSV                    (default logs/episodes.csv)
     seeded=0|1            a new XCS population starts from the hand-written rules in seed_rules.py
+    checkpoint=<n>        xcs_train also saves the population every n episodes as <model>_ep<k>.json (0 = off)
+    condense_after=<n>    xcs_train condenses after episode n: GA without crossover or mutation (0 = never)
     xcs=<name=value,...>  settings for a new XCS population, e.g. gamma=0.8,wildcard_probability=0.1,
                           plus hold, goal_reward and collision_reward (decisions.py)
                           (a loaded population keeps the settings it was saved with)
@@ -47,6 +49,7 @@ if str(ROOT) not in sys.path:
 from controller import Robot  # noqa: E402  (Webots module)
 
 import behaviors  # noqa: E402
+import checkpoints  # noqa: E402
 import decisions  # noqa: E402
 import reward  # noqa: E402
 import sensors  # noqa: E402
@@ -75,6 +78,8 @@ def parse_args(argv):
         "progress": "path",
         "seeded": "0",
         "xcs": "",
+        "checkpoint": "0",
+        "condense_after": "0",
     }
     for arg in argv:
         if "=" in arg:
@@ -111,6 +116,8 @@ def parse_args(argv):
         "progress": cfg["progress"],
         "seeded": cfg["seeded"] in ("1", "true", "yes"),
         "xcs": decisions.parse_settings(cfg["xcs"]),
+        "checkpoint": int(cfg["checkpoint"]),
+        "condense_after": int(cfg["condense_after"]),
     }
 
 
@@ -197,6 +204,12 @@ class NavigationController:
             self.cfg["model"].parent.mkdir(parents=True, exist_ok=True)
             self.agent.save(self.cfg["model"])
 
+    def _save_checkpoint(self):
+        every = self.cfg["checkpoint"]
+        if self.agent is not None and self.cfg["mode"] == "xcs_train" and every > 0 \
+                and self.episode_index % every == 0:
+            self.agent.save(checkpoints.path(self.cfg["model"], self.episode_index))
+
     def _pose(self):
         if self.gps is None or self.imu is None:
             return None
@@ -217,6 +230,12 @@ class NavigationController:
         self.timeout = float(timeout) if timeout is not None else self.cfg["timeout"]
         self.episode_index += 1
         self.running = True
+        condense_after = self.cfg["condense_after"]
+        if (self.agent is not None and self.cfg["mode"] == "xcs_train" and condense_after > 0
+                and self.episode_index > condense_after and not self.agent.condensing):
+            self.agent.condensing = True
+            print(f"[nav] condensing from episode {self.episode_index}: GA without crossover or mutation",
+                  flush=True)
         self.start_time = self.robot.getTime()
         self.next_decision = self.start_time
         self.action = behaviors.GO_TO_GOAL
@@ -270,6 +289,7 @@ class NavigationController:
         }
         self._append_log(row)
         self._save_agent()
+        self._save_checkpoint()
         self._send({"type": "episode_end", **row})
         print(f"[nav] episode {self.episode_index} end | {outcome} after {duration:.1f}s, "
               f"path {self.path_length:.2f} m, reward {self.total_reward:.1f}", flush=True)

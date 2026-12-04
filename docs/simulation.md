@@ -134,7 +134,15 @@ Holding fixed the all-# takeover, but most populations still followed one wall e
 
 `worlds/trap_arena.wbt` sits between the open arena and the mazes: the same arena with 2 U-shaped and 2 L-shaped obstacles (arms 0.9–1.2 m) and 12 blocks (8 small, 4 × 1.0 m). A U is 0.9 m wide inside, so the robot can drive in and has to back out of it, the dead-end case the open arena lacks. SolidBoxes named `<shape> part(<n>)` move together as one rigid shape; all other blocks move alone, so Maze A, Maze B and the open arena get exactly the same layouts as before. The baseline reaches the goal in 70% of 20 episodes (seed 1000).
 
+In the open arena (300 training episodes, 50 evaluation episodes), 3 of 6 populations matched or beat the baseline (84%, 78% and 62% against 72%), but 2 ended on "always go to goal" and reached the goal in only 16%, although both had reached it in 56–60% of their training episodes. Which population training ends on is luck, so the protocol can now keep the best one instead (`checkpoints.py`):
+
+- `--checkpoint N` saves each population every N training episodes. Every copy runs `--validation-episodes` (default 20) episodes in the training world on seed 2000, which neither training nor evaluation uses, and the copy with the most goals (then fewest collisions, then the latest) is evaluated. `<out>/validate/selected.csv` lists which copy each run kept.
+- `--condense C` makes the last C training episodes condensation (Wilson 1998): the GA keeps copying the fittest rules but without crossover or mutation, so the population stops drifting before training ends.
+
 ```
+caffeinate -i python3 run_protocol.py --repeats 3 --train-episodes 300 --eval-episodes 150 \
+    --train-world arena --eval-worlds arena traps --checkpoint 50 --condense 50 \
+    --xcs hold=2,goal_reward=100,collision_reward=-50 --out results/arena_selected
 caffeinate -i python3 run_tuning.py --memory --world worlds/open_arena.wbt --out results/tuning_arena
 caffeinate -i python3 run_tuning.py --memory --out results/tuning_memory
 ```
