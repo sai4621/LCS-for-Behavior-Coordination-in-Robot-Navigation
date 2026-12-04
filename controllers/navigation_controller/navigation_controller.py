@@ -12,12 +12,15 @@ environment variables NAV_MODE / NAV_GOAL / ... which take precedence):
     progress=path|straight       reward progress along the shortest path (needs the Supervisor's map) or straight-line
     log=<path>            episode CSV                    (default logs/episodes.csv)
     seeded=0|1            a new XCS population starts from the hand-written rules in seed_rules.py
-    xcs=<name=value,...>  settings for a new XCS population, e.g. gamma=0.8,wildcard_probability=0.1
+    xcs=<name=value,...>  settings for a new XCS population, e.g. gamma=0.8,wildcard_probability=0.1,
+                          plus hold, goal_reward and collision_reward (decisions.py)
                           (a loaded population keeps the settings it was saved with)
 
 Every timestep: read LiDAR/GPS/IMU -> Observation -> run the active behavior.
 Every DECISION_INTERVAL (0.5 s): choose a behavior (baseline or XCS) and, in
-xcs_train, apply one XCS update for the previous decision.
+xcs_train, apply one XCS update for the previous decision. With hold > 0, XCS
+keeps its behavior until the sensed state changes and hold seconds have passed,
+and learns once per held behavior (decisions.py).
 
 Supervisor message protocol (JSON strings; robot Receiver channel 1, Emitter channel 2):
   in : {"type": "reset", "goal": [x, y], "timeout": s}  start a new episode (goal, timeout optional)
@@ -44,12 +47,13 @@ if str(ROOT) not in sys.path:
 from controller import Robot  # noqa: E402  (Webots module)
 
 import behaviors  # noqa: E402
+import decisions  # noqa: E402
 import reward  # noqa: E402
 import sensors  # noqa: E402
 from baseline import Baseline  # noqa: E402
 from seed_rules import SEED_RULES  # noqa: E402
 from start_goal import FreeSpace, PathDistance  # noqa: E402
-from xcs import ACTIONS, XCS, parse_parameters  # noqa: E402
+from xcs import ACTIONS, XCS  # noqa: E402
 
 DECISION_INTERVAL = 0.5     # s, shared team agreement
 GOAL_REACHED_DIST = 0.15    # m, local fallback goal check
@@ -106,7 +110,7 @@ def parse_args(argv):
         "collision": cfg["collision"],
         "progress": cfg["progress"],
         "seeded": cfg["seeded"] in ("1", "true", "yes"),
-        "xcs": parse_parameters(cfg["xcs"]),
+        "xcs": decisions.parse_settings(cfg["xcs"]),
     }
 
 
@@ -135,8 +139,14 @@ class NavigationController:
 
         self.baseline = Baseline()
         self.agent = None
+        self.training = decisions.with_defaults({})
         if cfg["mode"] in ("xcs_train", "xcs_eval"):
             self.agent = self._load_agent()
+            self.training = decisions.with_defaults(self.agent.training)
+        # The rewards only change learning; other modes log the proposal's rewards.
+        self.outcome_rewards = None
+        if cfg["mode"] == "xcs_train":
+            self.outcome_rewards = {"goal": self.training["goal_reward"], "collision": self.training["collision_reward"]}
 
         self.stuck_detector = sensors.StuckDetector()
         self.space = None
@@ -161,13 +171,17 @@ class NavigationController:
     def _load_agent(self):
         path = self.cfg["model"]
         if path.exists():
-            print(f"[nav] loading XCS population from {path}", flush=True)
-            return XCS.load(path, seed=self.cfg["seed"])
+            agent = XCS.load(path, seed=self.cfg["seed"])
+            print(f"[nav] loading XCS population from {path} (trained with {agent.training or 'defaults'})",
+                  flush=True)
+            return agent
         if self.cfg["mode"] == "xcs_eval":
             raise FileNotFoundError(f"xcs_eval needs a trained population at {path}")
-        agent = XCS(STATE_LENGTH, seed=self.cfg["seed"], **self.cfg["xcs"])
-        if self.cfg["xcs"]:
-            print(f"[nav] XCS settings: {self.cfg['xcs']}", flush=True)
+        parameters, training = self.cfg["xcs"]
+        agent = XCS(STATE_LENGTH, seed=self.cfg["seed"], **parameters)
+        agent.training = training
+        if parameters or training:
+            print(f"[nav] XCS settings: {parameters | training}", flush=True)
         if self.cfg["seeded"]:
             agent.seed(SEED_RULES)
             print(f"[nav] starting a new XCS population from {len(SEED_RULES)} hand-written rules", flush=True)
@@ -208,6 +222,8 @@ class NavigationController:
         self.prev_state = None
         self.prev_action = None
         self.prev_progress_distance = None
+        self.chosen_time = None
+        self.held_reward = None
         self.pending_reward = 0.0
         self.pending_done = False
         self.pending_outcome = None
@@ -370,34 +386,50 @@ class NavigationController:
             return self.baseline.select_action(obs)
         return self.agent.select_action(state, explore=(mode == "xcs_train"))
 
-    def learn(self, obs, state, outcome):
-        """One XCS update for the previous decision (xcs_train only)."""
-        done = outcome is not None
+    def collect_reward(self, obs, outcome):
+        """Reward for the last 0.5 s step, added to the held behavior's discounted reward."""
         if self.reward_received:
             r = self.pending_reward
         else:
-            r = reward.step_reward(self.prev_progress_distance, self.progress_distance(obs), outcome)
+            r = reward.step_reward(self.prev_progress_distance, self.progress_distance(obs), outcome,
+                                   self.outcome_rewards)
         self.total_reward += r
-        if self.agent is not None and self.cfg["mode"] == "xcs_train" and self.prev_state is not None:
-            self.agent.update(self.prev_state, self.prev_action, r, None if done else state, done)
+        if self.held_reward is not None:
+            self.held_reward.add(r)
         self.pending_reward = 0.0
         self.reward_received = False
+
+    def learn(self, state, done):
+        """One XCS update for the behavior chosen in prev_state (xcs_train only)."""
+        if self.agent is not None and self.cfg["mode"] == "xcs_train":
+            self.agent.update(self.prev_state, self.prev_action, self.held_reward.reward, None if done else state,
+                              done, discount=self.held_reward.discount)
 
     def decide(self, obs, t, outcome):
         state = obs.encode()
         if self.prev_state is not None:
-            self.learn(obs, state, outcome)
+            self.collect_reward(obs, outcome)
         if outcome is not None:
+            if self.prev_state is not None:
+                self.learn(state, done=True)
             self.end_episode(outcome, obs)
             return
-        action = self.choose_action(obs, state)
-        if action != self.action:
-            self.switches += 1
-        self.action = action
-        self.behavior_counts[action] += 1
-        self.decisions += 1
-        self.prev_state, self.prev_action = state, action
         self.prev_progress_distance = self.progress_distance(obs)
+        held = self.prev_state is not None and self.cfg["forced"] is None and self.cfg["mode"] != "baseline" \
+            and decisions.keep_behavior(state, self.prev_state, t - self.chosen_time, self.training["hold"])
+        if not held:
+            if self.prev_state is not None:
+                self.learn(state, done=False)
+            action = self.choose_action(obs, state)
+            if action != self.action:
+                self.switches += 1
+            self.action = action
+            self.decisions += 1
+            self.prev_state, self.prev_action, self.chosen_time = state, action, t
+            if self.agent is not None:
+                self.held_reward = decisions.HeldReward(self.agent.gamma)
+        action = self.action
+        self.behavior_counts[action] += 1
         self._send({"type": "status", "t": round(t, 3), "action": action, "state": state,
                     "goal_distance": obs.goal_distance, "min_range": obs.min_range})
         print(f"[nav] t={t:6.1f} F={obs.front:.2f} FL={obs.front_left:.2f} FR={obs.front_right:.2f} "

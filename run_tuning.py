@@ -3,7 +3,10 @@
     caffeinate -i python3 run_tuning.py --out results/tuning
 
 A 50-episode run ended with the all-# rules leading every action, so XCS chose
-the same behavior everywhere. For each setting below this trains unseeded and
+the same behavior everywhere, and changing XCS's own parameters didn't fix it
+(the report's Results). The settings below change how XCS is trained instead:
+how long a chosen behavior is held, and the size of the goal and collision
+rewards (decisions.py). For each setting this trains unseeded and
 seeded XCS on Maze A (seed 0), evaluates every population and the baseline on
 the same episodes (seed 1000), and looks inside each population with
 tools/inspect_population.py. Writes <out>/summary.md. Runs that already
@@ -19,7 +22,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import run_experiments as rx
-from xcs import XCS, parse_parameters
+from decisions import parse_settings
+from xcs import XCS
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
 from inspect_population import PROBES, inspect  # noqa: E402
@@ -28,12 +32,14 @@ ROOT = Path(__file__).resolve().parent
 MAZE_A = ROOT / "worlds" / "maze_01.wbt"
 VARIANTS = ("unseeded", "seeded")
 SETTINGS = {
-    "default": "",
-    # fewer # in new rules and slower drift to #, so specific rules aren't swamped by general ones
-    "specific": "wildcard_probability=0.1,mutation_probability=0.01",
-    # shorter horizon, so the next decision's reward counts for more next to the shared bootstrapped value
-    "gamma_0.8": "gamma=0.8",
-    "specific_gamma_0.8": "wildcard_probability=0.1,mutation_probability=0.01,gamma=0.8",
+    # keep a behavior until the sensed state changes, at least 2 s, so one choice changes what happens next
+    "hold_2": "hold=2",
+    # smaller end-of-episode rewards, so they don't drown out the progress reward that tells behaviors apart
+    "small_rewards": "goal_reward=100,collision_reward=-50",
+    "hold_2_small_rewards": "hold=2,goal_reward=100,collision_reward=-50",
+    # the same, with new rules starting more specific
+    "hold_2_small_rewards_specific": "hold=2,goal_reward=100,collision_reward=-50,"
+                                     "wildcard_probability=0.1,mutation_probability=0.01",
 }
 
 
@@ -145,7 +151,7 @@ def main(argv=None):
     settings = dict(args.setting) if args.setting else SETTINGS
     for name, xcs in settings.items():
         try:
-            parse_parameters(xcs)
+            parse_settings(xcs)
         except ValueError as error:
             raise SystemExit(f"setting {name}: {error}")
     if args.jobs < 1:

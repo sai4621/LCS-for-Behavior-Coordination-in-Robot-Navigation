@@ -100,7 +100,7 @@ python3 run_experiments.py baseline xcs_eval --episodes 50 --out results/eval
 - `--gui` runs it in real time with the 3D view, for watching a batch.
 - Webots is found at `/Applications/Webots.app` on a Mac, on `PATH`, or from `WEBOTS=/path/to/webots`. Any other `NAV_` / `SUP_` variable you set (e.g. `SUP_MIN_DISTANCE=3`) is passed through.
 
-`--name` names the CSV and log after something other than the mode (`--name seeded_r0` writes `seeded_r0.csv`), and `--xcs-seed` sets XCS's own random seed. `--xcs gamma=0.8,wildcard_probability=0.1` changes XCS settings for a new population (any `XCS(...)` argument). The settings are saved with the population, so evaluating or resuming it uses them too.
+`--name` names the CSV and log after something other than the mode (`--name seeded_r0` writes `seeded_r0.csv`), and `--xcs-seed` sets XCS's own random seed. `--xcs gamma=0.8,wildcard_probability=0.1` changes XCS settings for a new population (any `XCS(...)` argument, plus `hold`, `goal_reward` and `collision_reward`, see below). The settings are saved with the population, so evaluating or resuming it uses them too.
 
 `run_protocol.py` runs the whole experiment with those:
 
@@ -118,7 +118,14 @@ A 50-episode run ended with the all-# rule (it matches every state) holding abou
 
 `tools/inspect_population.py <model.json>` shows this directly. It asks the population what it would do in 7 situations with an obvious answer (open with the goal ahead, wall close ahead, following a wall with the goal now open, stuck, ...), and reports how many choices are sensible, how many different behaviors it picks, and how much of it is the all-# rule. The 19 seed rules on their own get 7/7 with 4 behaviors. The 50-episode populations got 3/7 (one behavior) and 2/7.
 
-`run_tuning.py` compares settings on short runs: for each one it trains unseeded and seeded XCS for 100 episodes on Maze A, evaluates them and the baseline on the same 20 episodes, inspects each population, and writes `<out>/summary.md`. The default settings tried are the current defaults, fewer `#` in new rules and less mutation (`wildcard_probability=0.1,mutation_probability=0.01`), a shorter horizon (`gamma=0.8`), and both together. `--setting NAME "name=value,..."` tries others, `--jobs` sets how many Webots runs go at once (default 2), and finished runs are skipped. It takes about an hour with the defaults.
+`run_tuning.py` compares settings on short runs: for each one it trains unseeded and seeded XCS for 100 episodes on Maze A, evaluates them and the baseline on the same 20 episodes, inspects each population, and writes `<out>/summary.md`. `--setting NAME "name=value,..."` tries others, `--jobs` sets how many Webots runs go at once (default 2), and finished runs are skipped. It takes about an hour with the defaults.
+
+Changing XCS's own parameters didn't fix it (fewer `#` in new rules, less mutation, `gamma=0.8`; see the report's Results). The cause is the task setup: a 0.5 s decision barely changes what happens next, and the +1000 goal reward makes the value XCS learns very noisy. So the default settings now tried change how XCS is trained (`decisions.py`):
+
+- `hold=S` keeps the chosen behavior until the sensed state changes and at least S seconds have passed. A front sector becoming near ends the hold early. XCS learns once per held behavior, from its steps' rewards discounted step by step, and γ^steps on the next state's value. `hold=0` (the default) decides every 0.5 s as before. The baseline always decides every 0.5 s.
+- `goal_reward` and `collision_reward` replace the +1000 and −500 during training only. Evaluation logs the proposal's rewards, so total reward stays comparable with the baseline.
+
+The four settings tried are `hold=2`, smaller rewards (`goal_reward=100,collision_reward=-50`), both, and both with more specific new rules.
 
 `evaluate.py` labels each run by its file name, and averages runs named `<name>_r<N>` into a mean ± std over training seeds. `--train` takes several training CSVs or a folder and draws a learning curve for each.
 

@@ -76,6 +76,7 @@ class XCS:
         self.rng = random.Random(seed)
         self.population = []
         self.steps = 0
+        self.training = {}  # how the controller trains this population (decisions.py), saved with it
 
     def _check_state(self, state):
         if not isinstance(state, str) or len(state) != self.state_length or any((ch not in '01' for ch in state)):
@@ -135,8 +136,10 @@ class XCS:
         best = [action for action, value in predictions.items() if math.isclose(value, highest, rel_tol=1e-12, abs_tol=1e-12)]
         return self.rng.choice(best)
 
-    def update(self, state, action, reward, next_state, done):
-        """Learn one transition (s,a,r,s',terminal). Next state may be None only if terminal."""
+    def update(self, state, action, reward, next_state, done, discount=None):
+        """Learn one transition (s,a,r,s',terminal). Next state may be None only if terminal.
+
+        discount replaces gamma for the next state's value, e.g. gamma**k after a k-step behavior."""
         self._check_state(state)
         self._check_action(action)
         if not isinstance(done, bool):
@@ -155,7 +158,7 @@ class XCS:
             target = float(reward)
         else:
             following = self.get_match_set(next_state, cover=True)
-            target = float(reward) + self.gamma * max(self.prediction_array(following).values())
+            target = float(reward) + (self.gamma if discount is None else discount) * max(self.prediction_array(following).values())
         total_numerosity = sum((rule.numerosity for rule in action_set))
         for rule in action_set:
             rule.experience += 1
@@ -226,7 +229,7 @@ class XCS:
         return {'rules': len(self.population), 'numerosity': total, 'mean_experience': mean_experience, 'experienced': experienced}
 
     def save(self, path):
-        data = {'version': 1, 'state_length': self.state_length, 'steps': self.steps, 'parameters': {name: getattr(self, name) for name in PARAMETERS}, 'population': [asdict(rule) for rule in self.population]}
+        data = {'version': 1, 'state_length': self.state_length, 'steps': self.steps, 'parameters': {name: getattr(self, name) for name in PARAMETERS}, 'training': self.training, 'population': [asdict(rule) for rule in self.population]}
         Path(path).write_text(json.dumps(data, indent=2), encoding='utf-8')
 
     @classmethod
@@ -236,6 +239,7 @@ class XCS:
             raise ValueError('unsupported XCS save version')
         agent = cls(data['state_length'], seed=seed, **data['parameters'])
         agent.steps = int(data['steps'])
+        agent.training = dict(data.get('training', {}))
         agent.population = [Classifier(**entry) for entry in data['population']]
         for rule in agent.population:
             if len(rule.condition) != agent.state_length or any((bit not in '01#' for bit in rule.condition)):

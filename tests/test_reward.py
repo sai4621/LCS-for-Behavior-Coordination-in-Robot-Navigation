@@ -11,6 +11,12 @@ class TestStepReward(unittest.TestCase):
         self.assertEqual(step_reward(1.0, 0.9, outcome="collision"), -500.0)
         self.assertEqual(step_reward(1.0, 0.9, outcome="timeout"), 0.0)
 
+    def test_outcome_rewards_override(self):
+        rewards = {"goal": 100.0, "collision": -50.0}
+        self.assertEqual(step_reward(1.0, 0.9, "goal", rewards), 100.0)
+        self.assertEqual(step_reward(1.0, 0.9, "timeout", rewards), 0.0)
+        self.assertAlmostEqual(step_reward(2.0, 1.95, None, rewards), 4.0)
+
     def test_progress(self):
         self.assertAlmostEqual(step_reward(2.0, 1.95), 4.0)
         self.assertAlmostEqual(step_reward(1.95, 2.0), -6.0)

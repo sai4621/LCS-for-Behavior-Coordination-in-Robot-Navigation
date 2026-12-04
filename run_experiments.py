@@ -18,7 +18,7 @@ import sys
 import time
 from pathlib import Path
 
-from xcs import parse_parameters
+from decisions import parse_settings
 
 ROOT = Path(__file__).resolve().parent
 MODES = ("baseline", "xcs_train", "xcs_eval")
@@ -106,7 +106,7 @@ def check_args(args):
         if "xcs_train" not in args.modes or args.resume:
             raise SystemExit("--xcs only applies when xcs_train starts a new population")
         try:
-            parse_parameters(args.xcs)
+            parse_settings(args.xcs)
         except ValueError as error:
             raise SystemExit(f"--xcs: {error}")
     if "xcs_train" in args.modes and args.seed >= EVAL_SEED:
@@ -147,7 +147,7 @@ def main(argv=None):
     parser.add_argument("--model", type=Path, default=ROOT / "models" / "xcs_population.json")
     parser.add_argument("--resume", action="store_true", help="keep training an existing population")
     parser.add_argument("--seeded", action="store_true", help="start a new population from the hand-written rules")
-    parser.add_argument("--xcs", default="", help="settings for a new XCS population, e.g. gamma=0.8,error_threshold=5")
+    parser.add_argument("--xcs", default="", help="settings for a new XCS population, e.g. gamma=0.8,hold=2 (see decisions.py)")
     parser.add_argument("--xcs-seed", type=int, default=None, help="XCS random seed (default: the controller's)")
     parser.add_argument("--fixed-blocks", action="store_true", help="keep the blocks where the world puts them")
     parser.add_argument("--name", help="file name for the CSV and log instead of the mode (single mode only)")

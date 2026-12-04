@@ -130,6 +130,24 @@ class TestParameters(unittest.TestCase):
             loaded = XCS.load(Path(tmp) / "pop.json")
         self.assertEqual((loaded.gamma, loaded.wildcard_probability), (0.7, 0.1))
 
+    def test_training_settings_saved(self):
+        agent = XCS(5)
+        agent.training = {"hold": 2.0}
+        with tempfile.TemporaryDirectory() as tmp:
+            agent.save(Path(tmp) / "pop.json")
+            self.assertEqual(XCS.load(Path(tmp) / "pop.json").training, {"hold": 2.0})
+
+
+class TestDiscount(unittest.TestCase):
+    def test_discount_replaces_gamma(self):
+        for discount, expected in ((None, 1 + 0.5 * 10), (0.25, 1 + 0.25 * 10)):
+            agent = XCS(2, gamma=0.5)
+            agent.seed([("##", 0, 10.0)])
+            agent.population[0].experience = 0
+            agent.update("01", 0, 1.0, "10", False, discount=discount)
+            prediction = [rule.prediction for rule in agent.population if rule.condition == "##" and rule.action == 0]
+            self.assertAlmostEqual(prediction[0], expected)
+
 
 if __name__ == "__main__":
     unittest.main()
