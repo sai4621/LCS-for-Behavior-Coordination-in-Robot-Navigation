@@ -107,6 +107,7 @@ class TestArgs(unittest.TestCase):
 
     def test_xcs_settings(self):
         rx.check_args(self.args(["xcs_train"], xcs="gamma=0.8,error_threshold=5"))
+        rx.check_args(self.args(["xcs_train"], xcs="hold=2,goal_reward=100,collision_reward=-50"))
         for kwargs in ({"xcs": "gamma=0.8"}, {"xcs": "gamma=0.8", "resume": True}, {"xcs": "speed=2"}):
             modes = ["xcs_train"] if "speed=2" in kwargs["xcs"] or kwargs.get("resume") else ["baseline"]
             with self.assertRaises(SystemExit):
