@@ -4,8 +4,8 @@
     python3 run_experiments.py xcs_train --seeded --model models/seeded.json --seed 0 --out results/train_seeded
     python3 run_experiments.py baseline xcs_eval --episodes 50 --out results/eval
 
-Each mode gets its own Webots run on the same seeded start/goal pairs, so the
-modes are compared on identical episodes. Writes <out>/<mode>.csv (one row per
+Each mode gets its own Webots run on the same seeded start/goal pairs and block
+layouts, so the modes are compared on identical episodes. Writes <out>/<mode>.csv (one row per
 episode) and <out>/<mode>.log (everything Webots printed). Training seeds should
 stay below EVAL_SEED so XCS is never evaluated on pairs it trained on.
 """
@@ -41,7 +41,7 @@ def webots_command(webots, world, gui=False):
     return [webots, "--batch", *view, "--stdout", "--stderr", str(world)]
 
 
-def run_env(mode, episodes, seed, log, model, base=None, seeded=False, xcs_seed=None):
+def run_env(mode, episodes, seed, log, model, base=None, seeded=False, xcs_seed=None, blocks="random"):
     """Environment for one run. Other NAV_/SUP_ variables already set are passed through."""
     env = dict(os.environ if base is None else base)
     env.update({
@@ -52,6 +52,7 @@ def run_env(mode, episodes, seed, log, model, base=None, seeded=False, xcs_seed=
         "SUP_SEED": str(seed),
         "SUP_EPISODES": str(episodes),
         "SUP_QUIT": "1",
+        "SUP_BLOCKS": blocks,
         "NAV_SEEDED": "1" if seeded else "0",
     })
     if xcs_seed is not None:
@@ -113,7 +114,7 @@ def run_mode(args, webots, mode):
     if log.exists():
         log.unlink()
     env = run_env(mode, args.episodes, args.seed, log.resolve(), args.model.resolve(), seeded=args.seeded,
-                  xcs_seed=args.xcs_seed)
+                  xcs_seed=args.xcs_seed, blocks="fixed" if args.fixed_blocks else "random")
     started = time.time()
     with (args.out / f"{name}.log").open("w", encoding="utf-8") as output:
         result = subprocess.run(webots_command(webots, args.world, args.gui), env=env, stdout=output,
@@ -136,6 +137,7 @@ def main(argv=None):
     parser.add_argument("--resume", action="store_true", help="keep training an existing population")
     parser.add_argument("--seeded", action="store_true", help="start a new population from the hand-written rules")
     parser.add_argument("--xcs-seed", type=int, default=None, help="XCS random seed (default: the controller's)")
+    parser.add_argument("--fixed-blocks", action="store_true", help="keep the blocks where the world puts them")
     parser.add_argument("--name", help="file name for the CSV and log instead of the mode (single mode only)")
     parser.add_argument("--overwrite", action="store_true", help="replace existing CSVs in --out")
     parser.add_argument("--gui", action="store_true", help="watch it in real time instead")

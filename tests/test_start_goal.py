@@ -1,7 +1,9 @@
 import math
 import unittest
 
-from start_goal import Box, FreeSpace, StartGoalSampler
+import random
+
+from start_goal import Box, FreeSpace, StartGoalSampler, place_blocks
 
 
 def split_arena():
@@ -116,6 +118,48 @@ class TestSampler(unittest.TestCase):
     def test_no_room(self):
         with self.assertRaises(ValueError):
             StartGoalSampler(FreeSpace((0.5, 0.5), []))
+
+    def test_new_layout(self):
+        sampler = StartGoalSampler(split_arena(), seed=1, min_distance=1.0)
+        open_space = FreeSpace((4.0, 4.0), [])
+        sampler.use_space(open_space)
+        self.assertIs(sampler.space, open_space)
+        crossings = 0
+        for _ in range(30):
+            config = sampler.sample()
+            crossings += (config["start"][0] < 0) != (config["goal"][0] < 0)
+        self.assertGreater(crossings, 0)
+
+
+class TestBlocks(unittest.TestCase):
+    WALL = Box(0.0, 0.0, 0.0, 0.15, 4.0)
+
+    def place(self, seed=0, sizes=((0.15, 0.25),) * 4):
+        return place_blocks(list(sizes), [self.WALL], (4.0, 4.0), rng=random.Random(seed))
+
+    def test_blocks_keep_their_gap(self):
+        for seed in range(20):
+            blocks = self.place(seed)
+            self.assertEqual([(b.size_x, b.size_y) for b in blocks], [(0.15, 0.25)] * 4)
+            for i, block in enumerate(blocks):
+                margin = math.hypot(0.15, 0.25) / 2 + 0.5
+                self.assertLessEqual(abs(block.x), 2.0 - margin)
+                self.assertLessEqual(abs(block.y), 2.0 - margin)
+                self.assertFalse(self.WALL.contains((block.x, block.y), margin))
+                self.assertFalse(any(other.contains((block.x, block.y), margin) for other in blocks[:i]))
+
+    def test_same_seed_same_layout(self):
+        self.assertEqual(self.place(3), self.place(3))
+        self.assertNotEqual(self.place(3), self.place(4))
+
+    def test_blocks_never_cut_off_space(self):
+        for seed in range(10):
+            space = FreeSpace((4.0, 4.0), [self.WALL] + self.place(seed))
+            self.assertEqual(len(set(space.region.values())), 2)  # still just the two sides of the wall
+
+    def test_no_room(self):
+        with self.assertRaises(RuntimeError):
+            place_blocks([(0.4, 0.4)] * 20, [self.WALL], (4.0, 4.0), rng=random.Random(0), max_tries=50)
 
 
 if __name__ == "__main__":
