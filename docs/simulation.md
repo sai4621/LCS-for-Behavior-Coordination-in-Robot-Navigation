@@ -100,7 +100,7 @@ python3 run_experiments.py baseline xcs_eval --episodes 50 --out results/eval
 - `--gui` runs it in real time with the 3D view, for watching a batch.
 - Webots is found at `/Applications/Webots.app` on a Mac, on `PATH`, or from `WEBOTS=/path/to/webots`. Any other `NAV_` / `SUP_` variable you set (e.g. `SUP_MIN_DISTANCE=3`) is passed through.
 
-`--name` names the CSV and log after something other than the mode (`--name seeded_r0` writes `seeded_r0.csv`), and `--xcs-seed` sets XCS's own random seed.
+`--name` names the CSV and log after something other than the mode (`--name seeded_r0` writes `seeded_r0.csv`), and `--xcs-seed` sets XCS's own random seed. `--xcs gamma=0.8,wildcard_probability=0.1` changes XCS settings for a new population (any `XCS(...)` argument). The settings are saved with the population, so evaluating or resuming it uses them too.
 
 `run_protocol.py` runs the whole experiment with those:
 
@@ -109,6 +109,16 @@ python3 run_experiments.py baseline xcs_eval --episodes 50 --out results/eval
 3. Runs `evaluate.py` on each maze into `<out>/report_maze_a/` and `<out>/report_maze_b/`.
 
 With `--repeats 3`, 300 training episodes and 50 evaluation episodes that's 6 training runs and 14 evaluation runs. Runs that already finished are skipped, and an unfinished one starts over, so it can be stopped and started again. `--dry-run` prints the runs without starting them.
+
+`run_protocol.py --xcs ...` trains every population with those settings.
+
+### Choosing XCS settings
+
+A 50-episode run ended with the all-# rule (it matches every state) holding about a quarter of each population and leading every action. XCS predicted nearly the same value for every behavior in every state, so in evaluation seeded XCS followed the right wall the whole time and unseeded XCS never chose GO_TO_GOAL.
+
+`tools/inspect_population.py <model.json>` shows this directly. It asks the population what it would do in 7 situations with an obvious answer (open with the goal ahead, wall close ahead, following a wall with the goal now open, stuck, ...), and reports how many choices are sensible, how many different behaviors it picks, and how much of it is the all-# rule. The 19 seed rules on their own get 7/7 with 4 behaviors. The 50-episode populations got 3/7 (one behavior) and 2/7.
+
+`run_tuning.py` compares settings on short runs: for each one it trains unseeded and seeded XCS for 100 episodes on Maze A, evaluates them and the baseline on the same 20 episodes, inspects each population, and writes `<out>/summary.md`. The default settings tried are the current defaults, fewer `#` in new rules and less mutation (`wildcard_probability=0.1,mutation_probability=0.01`), a shorter horizon (`gamma=0.8`), and both together. `--setting NAME "name=value,..."` tries others, `--jobs` sets how many Webots runs go at once (default 2), and finished runs are skipped. It takes about an hour with the defaults.
 
 `evaluate.py` labels each run by its file name, and averages runs named `<name>_r<N>` into a mean ± std over training seeds. `--train` takes several training CSVs or a folder and draws a learning curve for each.
 
