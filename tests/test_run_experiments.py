@@ -37,6 +37,10 @@ class TestCommand(unittest.TestCase):
         self.assertNotIn("NAV_XCS", env)
         self.assertEqual(rx.run_env("xcs_train", 1, 0, "a.csv", "m.json", base={}, xcs="gamma=0.8")["NAV_XCS"], "gamma=0.8")
         self.assertEqual(rx.run_env("baseline", 1, 0, "a.csv", "m.json", base={}, blocks="fixed")["SUP_BLOCKS"], "fixed")
+        self.assertNotIn("NAV_CHECKPOINT", env)
+        self.assertNotIn("NAV_CONDENSE_AFTER", env)
+        env = rx.run_env("xcs_train", 300, 0, "a.csv", "m.json", base={}, checkpoint=50, condense=40)
+        self.assertEqual((env["NAV_CHECKPOINT"], env["NAV_CONDENSE_AFTER"]), ("50", "260"))
 
 
 class TestSummary(unittest.TestCase):
@@ -77,7 +81,7 @@ class TestArgs(unittest.TestCase):
     def args(self, modes, **kwargs):
         values = {"modes": modes, "episodes": 5, "seed": 1000, "out": self.out,
                   "model": self.out / "pop.json", "resume": False, "overwrite": False,
-                  "seeded": False, "name": None, "xcs": ""}
+                  "seeded": False, "name": None, "xcs": "", "checkpoint": 0, "condense": 0}
         values.update(kwargs)
         return argparse.Namespace(**values)
 
@@ -112,6 +116,13 @@ class TestArgs(unittest.TestCase):
             modes = ["xcs_train"] if "speed=2" in kwargs["xcs"] or kwargs.get("resume") else ["baseline"]
             with self.assertRaises(SystemExit):
                 rx.check_args(self.args(modes, **kwargs))
+
+    def test_checkpoint_and_condense(self):
+        rx.check_args(self.args(["xcs_train"], seed=0, checkpoint=2, condense=4))
+        for modes, kwargs in ((["baseline"], {"checkpoint": 2}), (["xcs_eval"], {"condense": 2}),
+                              (["xcs_train"], {"checkpoint": -1}), (["xcs_train"], {"condense": 5})):
+            with self.assertRaises(SystemExit):
+                rx.check_args(self.args(modes, seed=0, **kwargs))
 
     def test_name(self):
         (self.out / "baseline.csv").write_text("x")

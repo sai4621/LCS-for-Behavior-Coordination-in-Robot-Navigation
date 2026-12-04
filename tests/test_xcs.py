@@ -79,6 +79,14 @@ class TestClassifier(unittest.TestCase):
         self.assertEqual(sum(r.numerosity for r in agent.population if r.action == 0), 5)
         self.assertTrue(all(r.action_set_size == 3.0 for r in agent.population if r.action == 0))
 
+    def test_condensing_copies_parents(self):
+        agent = XCS(4, seed=2, ga_threshold=0, mutation_probability=1.0, crossover_probability=1.0)
+        agent.population = [Classifier("0###", 0, fitness=1.0), Classifier("##01", 0, fitness=1.0)]
+        agent.condensing = True
+        for _ in range(10):
+            agent.update("0101", 0, 1.0, None, True)
+        self.assertEqual({r.condition for r in agent.population if r.action == 0}, {"0###", "##01"})
+
     def test_stats(self):
         agent = XCS(3, deletion_threshold=1)
         agent.population = [Classifier("1##", 0, experience=4, numerosity=3),

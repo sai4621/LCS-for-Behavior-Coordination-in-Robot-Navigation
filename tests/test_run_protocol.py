@@ -46,6 +46,39 @@ class TestPlan(unittest.TestCase):
             name = args[args.index("--name") + 1] if "--name" in args else args[0]
             self.assertEqual(csv_path.stem, name)
 
+    def test_checkpoints_validated_on_their_own_seed(self):
+        runs = rp.plan(1, 300, 50, self.out, train_world="arena", eval_worlds=["arena", "traps"], checkpoint=100,
+                       validation_episodes=20, condense=40)
+        train = [args for _, args in runs if args[0] == "xcs_train"]
+        self.assertTrue(all(args[args.index("--checkpoint") + 1] == "100" for args in train))
+        self.assertTrue(all(args[args.index("--condense") + 1] == "40" for args in train))
+        validate = [(csv_path, args) for csv_path, args in runs if csv_path.parent.name == "validate"]
+        self.assertEqual(len(validate), 2 * 3)
+        self.assertEqual({args[args.index("--seed") + 1] for _, args in validate}, {"2000"})
+        self.assertEqual({Path(args[args.index("--world") + 1]).name for _, args in validate}, {"open_arena.wbt"})
+        self.assertEqual([Path(args[args.index("--model") + 1]).name for _, args in validate[:3]],
+                         ["unseeded_r0_ep0100.json", "unseeded_r0_ep0200.json", "unseeded_r0.json"])
+        evals = [args for _, args in runs if args[0] == "xcs_eval" and "--checkpoint" not in args
+                 and args[args.index("--seed") + 1] == "1000"]
+        self.assertTrue(all(args[args.index("--model") + 1].endswith("_selected.json") for args in evals))
+        self.assertTrue(all("--checkpoint" not in args for _, args in self.runs))
+
+    def test_select_keeps_best_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "models").mkdir()
+            (out / "validate").mkdir()
+            goals = {100: ["goal", "collision"], 200: ["goal", "goal"], 300: ["timeout", "timeout"]}
+            for episode, outcomes in goals.items():
+                model = out / "models" / ("a.json" if episode == 300 else f"a_ep{episode:04d}.json")
+                model.write_text(f"population {episode}")
+                rows = "".join(f"{outcome},0,10\n" for outcome in outcomes)
+                (out / "validate" / f"a_ep{episode:04d}.csv").write_text("outcome,total_reward,sim_time\n" + rows)
+            with redirect_stdout(io.StringIO()):
+                rp.select(out, ["a"], 300, 100)
+            self.assertEqual((out / "models" / "a_selected.json").read_text(), "population 200")
+            self.assertIn("a,200,1.000,0.000", (out / "validate" / "selected.csv").read_text())
+
     def test_dry_run_skips_finished(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)

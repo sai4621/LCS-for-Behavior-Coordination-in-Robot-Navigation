@@ -77,6 +77,7 @@ class XCS:
         self.population = []
         self.steps = 0
         self.training = {}  # how the controller trains this population (decisions.py), saved with it
+        self.condensing = False  # GA copies parents without crossover or mutation (checkpoints.py)
 
     def _check_state(self, state):
         if not isinstance(state, str) or len(state) != self.state_length or any((ch not in '01' for ch in state)):
@@ -187,7 +188,7 @@ class XCS:
             rule.timestamp = self.steps
         parents = self.rng.choices(action_set, weights=[max(rule.fitness, 1e-12) for rule in action_set], k=2)
         children = [Classifier(condition=parent.condition, action=parent.action, prediction=parent.prediction, error=parent.error, fitness=max(parent.fitness * 0.1, 1e-12), action_set_size=parent.action_set_size, timestamp=self.steps) for parent in parents]
-        if self.rng.random() < self.crossover_probability:
+        if not self.condensing and self.rng.random() < self.crossover_probability:
             first = self.rng.randrange(self.state_length + 1)
             second = self.rng.randrange(first, self.state_length + 1)
             left, right = children
@@ -199,11 +200,12 @@ class XCS:
             for child in children:
                 child.prediction, child.error = (mean_prediction, mean_error)
         for child in children:
-            bits = list(child.condition)
-            for i, bit in enumerate(bits):
-                if self.rng.random() < self.mutation_probability:
-                    bits[i] = state[i] if bit == '#' else '#'
-            child.condition = ''.join(bits)
+            if not self.condensing:
+                bits = list(child.condition)
+                for i, bit in enumerate(bits):
+                    if self.rng.random() < self.mutation_probability:
+                        bits[i] = state[i] if bit == '#' else '#'
+                child.condition = ''.join(bits)
             self._insert(child)
 
     def _delete_excess(self):
