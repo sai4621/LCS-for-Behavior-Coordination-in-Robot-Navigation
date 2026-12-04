@@ -5,7 +5,8 @@ there without touching a box or wall, and a start/goal pair is only used if
 both ends are in the same connected region of the grid. path_length gives the
 driving distance through the maze, which the supervisor uses for timeouts, and
 PathDistance gives the same distance from anywhere to one goal for the reward.
-place_blocks scatters the maze's loose blocks for a new layout each episode.
+place_shapes scatters the loose blocks (single boxes, or L and U shapes made of several) for a new
+layout each episode.
 """
 from collections import deque
 import heapq
@@ -188,14 +189,29 @@ class PathDistance:
 
 
 def place_blocks(sizes, walls, arena_size, arena_center=(0.0, 0.0), rng=None, gap=BLOCK_GAP, max_tries=1000):
-    """Random poses for blocks of the given (size_x, size_y), at least gap from the arena edge, the walls
-    and each other, so the robot can always drive around a block and never gets squeezed next to one.
-    The largest blocks are placed first (they need the most room) and the poses come back in the order given."""
+    """Random poses for single blocks of the given (size_x, size_y); see place_shapes."""
+    shapes = [[Box(0.0, 0.0, 0.0, size_x, size_y)] for size_x, size_y in sizes]
+    return [parts[0] for parts in place_shapes(shapes, walls, arena_size, arena_center, rng, gap, max_tries)]
+
+
+def shape_radius(parts):
+    """Radius of the circle around (0, 0) that holds every part of a shape."""
+    return max(math.hypot(part.x, part.y) + math.hypot(part.size_x, part.size_y) / 2 for part in parts)
+
+
+def place_shapes(shapes, walls, arena_size, arena_center=(0.0, 0.0), rng=None, gap=BLOCK_GAP, max_tries=1000):
+    """Random poses for rigid shapes, each a list of parts (Boxes) posed relative to the shape's origin.
+
+    Each shape keeps gap from the arena edge, the walls and the other shapes (measured from the circle
+    around it), so the robot can always drive around it and never gets squeezed next to one; an L or U
+    shape can still be entered from its open side. The largest shapes are placed first (they need the
+    most room), and the shapes come back in the order given, each as its parts in world coordinates.
+    """
     rng = rng or random.Random()
-    placed = []
-    order = sorted(range(len(sizes)), key=lambda i: -math.hypot(*sizes[i]))  # stable: equal sizes keep their order
-    for size_x, size_y in (sizes[i] for i in order):
-        margin = math.hypot(size_x, size_y) / 2 + gap
+    placed, poses = [], []
+    order = sorted(range(len(shapes)), key=lambda i: -shape_radius(shapes[i]))  # stable: equal sizes keep their order
+    for parts in (shapes[i] for i in order):
+        margin = shape_radius(parts) + gap
         half_x, half_y = arena_size[0] / 2 - margin, arena_size[1] / 2 - margin
         if half_x <= 0 or half_y <= 0:
             raise ValueError("arena too small for the blocks")
@@ -203,15 +219,35 @@ def place_blocks(sizes, walls, arena_size, arena_center=(0.0, 0.0), rng=None, ga
             point = (rng.uniform(arena_center[0] - half_x, arena_center[0] + half_x),
                      rng.uniform(arena_center[1] - half_y, arena_center[1] + half_y))
             if not any(box.contains(point, margin) for box in walls + placed):
-                placed.append(Box(round(point[0], 3), round(point[1], 3), round(rng.uniform(-math.pi, math.pi), 3),
-                                  size_x, size_y))
+                x, y, yaw = round(point[0], 3), round(point[1], 3), round(rng.uniform(-math.pi, math.pi), 3)
+                c, s = math.cos(yaw), math.sin(yaw)
+                world = [Box(round(x + c * part.x - s * part.y, 3), round(y + s * part.x + c * part.y, 3),
+                             round(part.yaw + yaw, 3), part.size_x, part.size_y) for part in parts]
+                placed += world
+                poses.append(world)
                 break
         else:
-            raise RuntimeError(f"no room for a {size_x}x{size_y} m block")
-    poses = [None] * len(sizes)
-    for i, box in zip(order, placed):
-        poses[i] = box
-    return poses
+            sizes = ", ".join(f"{part.size_x}x{part.size_y}" for part in parts)
+            raise RuntimeError(f"no room for a {sizes} m block")
+    result = [None] * len(shapes)
+    for i, world in zip(order, poses):
+        result[i] = world
+    return result
+
+
+def group_parts(boxes, keys):
+    """Group blocks with the same key into rigid shapes: [(indices, parts relative to the group's centre)]."""
+    groups = {}
+    for i, key in enumerate(keys):
+        groups.setdefault(key, []).append(i)
+    shapes = []
+    for indices in groups.values():
+        cx = sum(boxes[i].x for i in indices) / len(indices)
+        cy = sum(boxes[i].y for i in indices) / len(indices)
+        # a single block's own yaw doesn't matter: it gets a random one
+        shapes.append((indices, [Box(boxes[i].x - cx, boxes[i].y - cy, boxes[i].yaw if len(indices) > 1 else 0.0,
+                                     boxes[i].size_x, boxes[i].size_y) for i in indices]))
+    return shapes
 
 
 class StartGoalSampler:
