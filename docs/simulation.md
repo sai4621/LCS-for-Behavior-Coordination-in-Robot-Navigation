@@ -139,10 +139,15 @@ In the open arena (300 training episodes, 50 evaluation episodes), 3 of 6 popula
 - `--checkpoint N` saves each population every N training episodes. Every copy runs `--validation-episodes` (default 20) episodes in the training world on seed 2000, which neither training nor evaluation uses, and the copy with the most goals (then fewest collisions, then the latest) is evaluated. `<out>/validate/selected.csv` lists which copy each run kept.
 - `--condense C` makes the last C training episodes condensation (Wilson 1998): the GA keeps copying the fittest rules but without crossover or mutation, so the population stops drifting before training ends.
 
+`results/arena_memory` repeats that run with `memory=1`, on the same evaluation episodes (its `baseline.csv` files are copied from `results/arena_selected`). The memory bit made the training seeds agree more but didn't raise the mean: 72% of goals in the arena (67–77% across seeds) against 69% (57–80%) without it, and 72% (61–81%) against 70% (55–81%) in the trap arena. It helped the weakest population (seeded_r0, 59% → 75%, McNemar p = 0.004) and hurt the best (seeded_r2, 80% → 71%). No population beat the baseline (84% and 82%); the best tied it (77%, p = 0.14, and 81%, p = 1).
+
 ```
 caffeinate -i python3 run_protocol.py --repeats 3 --train-episodes 300 --eval-episodes 150 \
     --train-world arena --eval-worlds arena traps --checkpoint 50 --condense 50 \
     --xcs hold=2,goal_reward=100,collision_reward=-50 --out results/arena_selected
+caffeinate -i python3 run_protocol.py --repeats 3 --train-episodes 300 --eval-episodes 150 \
+    --train-world arena --eval-worlds arena traps --checkpoint 50 --condense 50 \
+    --xcs hold=2,goal_reward=100,collision_reward=-50,memory=1 --out results/arena_memory
 caffeinate -i python3 run_tuning.py --memory --world worlds/open_arena.wbt --out results/tuning_arena
 caffeinate -i python3 run_tuning.py --memory --out results/tuning_memory
 ```

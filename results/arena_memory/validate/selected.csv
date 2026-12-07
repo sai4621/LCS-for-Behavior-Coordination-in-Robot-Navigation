@@ -1,0 +1,7 @@
+name,episode,goal,collision
+unseeded_r0,250,0.700,0.100
+unseeded_r1,200,0.800,0.000
+unseeded_r2,300,0.850,0.050
+seeded_r0,150,0.800,0.000
+seeded_r1,150,0.750,0.050
+seeded_r2,250,0.850,0.000
