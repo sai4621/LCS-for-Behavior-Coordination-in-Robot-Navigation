@@ -22,6 +22,7 @@ runs --validation-episodes episodes in the training world on their own seed
 (checkpoints.VALIDATION_SEED), and the best copy is the one evaluated, as
 <out>/models/<name>_selected.json. <out>/validate/selected.csv says which copy
 each run kept. --condense C makes the last C training episodes condensation.
+--variants unseeded trains (and evaluates) only unseeded XCS.
 """
 import argparse
 import sys
@@ -37,16 +38,16 @@ WORLDS = {"maze_a": ROOT / "worlds" / "maze_01.wbt", "maze_b": ROOT / "worlds" /
           "arena": ROOT / "worlds" / "open_arena.wbt", "traps": ROOT / "worlds" / "trap_arena.wbt"}
 
 
-def trained_models(repeats):
+def trained_models(repeats, variants=VARIANTS):
     """(name, variant, training seed) for every population the protocol trains."""
-    return [(f"{variant}_r{r}", variant, r) for variant in VARIANTS for r in range(repeats)]
+    return [(f"{variant}_r{r}", variant, r) for variant in variants for r in range(repeats)]
 
 
 def plan(repeats, train_episodes, eval_episodes, out, xcs="", train_world="maze_a", eval_worlds=("maze_a", "maze_b"),
-         checkpoint=0, validation_episodes=20, condense=0):
+         checkpoint=0, validation_episodes=20, condense=0, variants=VARIANTS):
     """Every run as (csv path, run_experiments args), in order: training, validation, evaluation."""
     runs = []
-    models = trained_models(repeats)
+    models = trained_models(repeats, variants)
     for name, variant, r in models:
         args = ["xcs_train", "--episodes", str(train_episodes), "--seed", str(r), "--xcs-seed", str(r),
                 "--model", str(out / "models" / f"{name}.json"), "--world", str(WORLDS[train_world]),
@@ -113,6 +114,8 @@ def main(argv=None):
                         help="save populations every N training episodes and evaluate the best on validation episodes")
     parser.add_argument("--validation-episodes", type=int, default=20)
     parser.add_argument("--condense", type=int, default=0, help="condense for the last N training episodes")
+    parser.add_argument("--variants", nargs="+", choices=VARIANTS, default=list(VARIANTS),
+                        help="which XCS variants to train, e.g. --variants unseeded")
     parser.add_argument("--dry-run", action="store_true", help="print the runs without starting them")
     args = parser.parse_args(argv)
     if args.repeats < 1:
@@ -122,12 +125,12 @@ def main(argv=None):
         raise SystemExit("--checkpoint must be at least 0 and --validation-episodes at least 1")
 
     runs = plan(args.repeats, args.train_episodes, args.eval_episodes, args.out, args.xcs, args.train_world,
-                args.eval_worlds, args.checkpoint, args.validation_episodes, args.condense)
+                args.eval_worlds, args.checkpoint, args.validation_episodes, args.condense, args.variants)
     selected = False
     for i, (csv_path, run_args) in enumerate(runs, 1):
         if args.checkpoint and run_args[0] == "baseline" and not selected and not args.dry_run:
             # every validation run is done; the evaluation runs below use the selected copies
-            select(args.out, [name for name, _, _ in trained_models(args.repeats)], args.train_episodes,
+            select(args.out, [name for name, _, _ in trained_models(args.repeats, args.variants)], args.train_episodes,
                    args.checkpoint)
             selected = True
         episodes = int(run_args[run_args.index("--episodes") + 1])

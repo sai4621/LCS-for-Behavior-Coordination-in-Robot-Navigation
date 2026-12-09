@@ -41,6 +41,14 @@ class TestPlan(unittest.TestCase):
             self.assertEqual("--xcs" in args, args[0] == "xcs_train")
         self.assertTrue(all("--xcs" not in args for _, args in self.runs))
 
+    def test_one_variant(self):
+        runs = rp.plan(2, 10, 5, self.out, variants=["unseeded"])
+        train = [args for _, args in runs if args[0] == "xcs_train"]
+        self.assertEqual(len(train), 2)
+        self.assertTrue(all("--seeded" not in args for args in train))
+        names = [args[args.index("--name") + 1] for _, args in runs if "--name" in args]
+        self.assertFalse(any(name.startswith("seeded") for name in names))
+
     def test_names_match_csvs(self):
         for csv_path, args in self.runs:
             name = args[args.index("--name") + 1] if "--name" in args else args[0]
