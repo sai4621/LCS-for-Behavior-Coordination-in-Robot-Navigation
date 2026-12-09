@@ -193,6 +193,19 @@ It writes to `--out`:
 
 The graphs need matplotlib (`pip install matplotlib`). `--no-plots` skips them.
 
+## Demo videos
+
+The supervisor can replay one test episode on its own and film it from above, leaving a trail of dots behind the robot. `SUP_SKIP=N` draws and throws away the first N random episodes, so `--episodes 1` then runs episode N+1 of that seed, and `SUP_RECORD` names the movie file. With `SUP_RECORD` set the runner keeps rendering on (fast mode), and the movie runs on simulated time. Trap-arena test episode 38, used in the presentation:
+
+```
+SUP_SKIP=37 SUP_RECORD=$PWD/demo/baseline.mp4 python3 run_experiments.py baseline --episodes 1 --seed 1000 \
+    --world worlds/trap_arena.wbt --out demo/runs
+SUP_SKIP=37 SUP_RECORD=$PWD/demo/xcs.mp4 python3 run_experiments.py xcs_eval --episodes 1 --seed 1000 \
+    --world worlds/trap_arena.wbt --out demo/runs --name xcs --model results/long_nomemory/models/unseeded_r2_selected.json
+```
+
+The baseline replays its logged episode almost exactly (goal in 57.5 s against 57.54 s on episode 90). XCS reaches the same outcome but can take a slightly different path (69.3 s against 64.6 s on episode 38), because its random tie-breaks no longer follow 37 earlier episodes. Keep the Webots window uncovered and don't click in it while it records: macOS stops drawing a covered window, which leaves black frames, and a click selects an object and films its move handles.
+
 ## Reward
 
 `reward.py` is the one reward function for XCS training. The baseline gets scored with it too, so `total_reward` in the logs is comparable between them. Per 0.5 s decision:
