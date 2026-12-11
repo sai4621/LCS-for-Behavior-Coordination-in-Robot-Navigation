@@ -1,0 +1,762 @@
+[
+  {
+    "setting": "hold_2",
+    "variant": "unseeded",
+    "train_goal": 0.18,
+    "eval_goal": 0.2,
+    "eval_collision": 0.0,
+    "switches": 1.1,
+    "go_to_goal": 0.0009387467730579676,
+    "sensible": 3,
+    "distinct": 1,
+    "general": 0.0415,
+    "xcs": "hold=2",
+    "probes": [
+      {
+        "situation": "open, goal ahead",
+        "state": "111111111100000",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 28.5,
+          "AVOID_OBSTACLE": 14.8,
+          "FOLLOW_LEFT_WALL": 55.8,
+          "FOLLOW_RIGHT_WALL": 19.2
+        }
+      },
+      {
+        "situation": "wall close ahead, goal ahead",
+        "state": "000101101000000",
+        "choice": 2,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 23.3,
+          "AVOID_OBSTACLE": 5.3,
+          "FOLLOW_LEFT_WALL": 33.3,
+          "FOLLOW_RIGHT_WALL": 18.1
+        }
+      },
+      {
+        "situation": "goal left, wall on the left",
+        "state": "110111011101000",
+        "choice": 2,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 28.4,
+          "AVOID_OBSTACLE": 25.7,
+          "FOLLOW_LEFT_WALL": 60.6,
+          "FOLLOW_RIGHT_WALL": 20.1
+        }
+      },
+      {
+        "situation": "goal right, wall on the right",
+        "state": "111101110110000",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 28.1,
+          "AVOID_OBSTACLE": 15.2,
+          "FOLLOW_LEFT_WALL": 33.8,
+          "FOLLOW_RIGHT_WALL": 23.6
+        }
+      },
+      {
+        "situation": "following left wall, goal ahead and open",
+        "state": "111111011100010",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 28.1,
+          "AVOID_OBSTACLE": 22.7,
+          "FOLLOW_LEFT_WALL": 58.3,
+          "FOLLOW_RIGHT_WALL": 21.1
+        }
+      },
+      {
+        "situation": "following right wall, goal ahead and open",
+        "state": "111111110100011",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 28.4,
+          "AVOID_OBSTACLE": 15.4,
+          "FOLLOW_LEFT_WALL": 60.9,
+          "FOLLOW_RIGHT_WALL": 21.9
+        }
+      },
+      {
+        "situation": "stuck facing a wall, goal ahead",
+        "state": "010110101000100",
+        "choice": 2,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 23.8,
+          "AVOID_OBSTACLE": 17.3,
+          "FOLLOW_LEFT_WALL": 33.5,
+          "FOLLOW_RIGHT_WALL": 20.5
+        }
+      }
+    ]
+  },
+  {
+    "setting": "hold_2",
+    "variant": "seeded",
+    "train_goal": 0.08,
+    "eval_goal": 0.2,
+    "eval_collision": 0.0,
+    "switches": 2.3,
+    "go_to_goal": 0.011717834544176237,
+    "sensible": 3,
+    "distinct": 1,
+    "general": 0.104,
+    "xcs": "hold=2",
+    "probes": [
+      {
+        "situation": "open, goal ahead",
+        "state": "111111111100000",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 16.3,
+          "AVOID_OBSTACLE": 3.9,
+          "FOLLOW_LEFT_WALL": 31.8,
+          "FOLLOW_RIGHT_WALL": 12.3
+        }
+      },
+      {
+        "situation": "wall close ahead, goal ahead",
+        "state": "000101101000000",
+        "choice": 2,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 13.2,
+          "AVOID_OBSTACLE": 2.9,
+          "FOLLOW_LEFT_WALL": 29.1,
+          "FOLLOW_RIGHT_WALL": 6.8
+        }
+      },
+      {
+        "situation": "goal left, wall on the left",
+        "state": "110111011101000",
+        "choice": 2,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 16.7,
+          "AVOID_OBSTACLE": 12.6,
+          "FOLLOW_LEFT_WALL": 43.0,
+          "FOLLOW_RIGHT_WALL": 13.7
+        }
+      },
+      {
+        "situation": "goal right, wall on the right",
+        "state": "111101110110000",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 14.4,
+          "AVOID_OBSTACLE": 6.2,
+          "FOLLOW_LEFT_WALL": 20.3,
+          "FOLLOW_RIGHT_WALL": 9.3
+        }
+      },
+      {
+        "situation": "following left wall, goal ahead and open",
+        "state": "111111011100010",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 18.5,
+          "AVOID_OBSTACLE": 10.8,
+          "FOLLOW_LEFT_WALL": 42.7,
+          "FOLLOW_RIGHT_WALL": 12.4
+        }
+      },
+      {
+        "situation": "following right wall, goal ahead and open",
+        "state": "111111110100011",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 17.2,
+          "AVOID_OBSTACLE": 3.1,
+          "FOLLOW_LEFT_WALL": 33.2,
+          "FOLLOW_RIGHT_WALL": 11.3
+        }
+      },
+      {
+        "situation": "stuck facing a wall, goal ahead",
+        "state": "010110101000100",
+        "choice": 2,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 14.7,
+          "AVOID_OBSTACLE": 5.5,
+          "FOLLOW_LEFT_WALL": 25.8,
+          "FOLLOW_RIGHT_WALL": 7.7
+        }
+      }
+    ]
+  },
+  {
+    "setting": "small_rewards",
+    "variant": "unseeded",
+    "train_goal": 0.18,
+    "eval_goal": 0.15,
+    "eval_collision": 0.0,
+    "switches": 10.0,
+    "go_to_goal": 0.0,
+    "sensible": 3,
+    "distinct": 1,
+    "general": 0.3815,
+    "xcs": "goal_reward=100,collision_reward=-50",
+    "probes": [
+      {
+        "situation": "open, goal ahead",
+        "state": "111111111100000",
+        "choice": 3,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 39.1,
+          "AVOID_OBSTACLE": 32.5,
+          "FOLLOW_LEFT_WALL": 50.5,
+          "FOLLOW_RIGHT_WALL": 54.1
+        }
+      },
+      {
+        "situation": "wall close ahead, goal ahead",
+        "state": "000101101000000",
+        "choice": 3,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 38.3,
+          "AVOID_OBSTACLE": 32.1,
+          "FOLLOW_LEFT_WALL": 47.8,
+          "FOLLOW_RIGHT_WALL": 53.4
+        }
+      },
+      {
+        "situation": "goal left, wall on the left",
+        "state": "110111011101000",
+        "choice": 3,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 38.4,
+          "AVOID_OBSTACLE": 31.2,
+          "FOLLOW_LEFT_WALL": 50.6,
+          "FOLLOW_RIGHT_WALL": 53.9
+        }
+      },
+      {
+        "situation": "goal right, wall on the right",
+        "state": "111101110110000",
+        "choice": 3,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 39.2,
+          "AVOID_OBSTACLE": 32.7,
+          "FOLLOW_LEFT_WALL": 49.0,
+          "FOLLOW_RIGHT_WALL": 53.6
+        }
+      },
+      {
+        "situation": "following left wall, goal ahead and open",
+        "state": "111111011100010",
+        "choice": 3,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 38.6,
+          "AVOID_OBSTACLE": 31.4,
+          "FOLLOW_LEFT_WALL": 50.8,
+          "FOLLOW_RIGHT_WALL": 54.8
+        }
+      },
+      {
+        "situation": "following right wall, goal ahead and open",
+        "state": "111111110100011",
+        "choice": 3,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 39.6,
+          "AVOID_OBSTACLE": 32.4,
+          "FOLLOW_LEFT_WALL": 51.5,
+          "FOLLOW_RIGHT_WALL": 54.2
+        }
+      },
+      {
+        "situation": "stuck facing a wall, goal ahead",
+        "state": "010110101000100",
+        "choice": 3,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 38.3,
+          "AVOID_OBSTACLE": 31.8,
+          "FOLLOW_LEFT_WALL": 46.6,
+          "FOLLOW_RIGHT_WALL": 53.2
+        }
+      }
+    ]
+  },
+  {
+    "setting": "small_rewards",
+    "variant": "seeded",
+    "train_goal": 0.16,
+    "eval_goal": 0.2,
+    "eval_collision": 0.0,
+    "switches": 1.0,
+    "go_to_goal": 0.0,
+    "sensible": 3,
+    "distinct": 1,
+    "general": 0.307,
+    "xcs": "goal_reward=100,collision_reward=-50",
+    "probes": [
+      {
+        "situation": "open, goal ahead",
+        "state": "111111111100000",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 29.6,
+          "AVOID_OBSTACLE": 37.4,
+          "FOLLOW_LEFT_WALL": 60.3,
+          "FOLLOW_RIGHT_WALL": 23.7
+        }
+      },
+      {
+        "situation": "wall close ahead, goal ahead",
+        "state": "000101101000000",
+        "choice": 2,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 28.5,
+          "AVOID_OBSTACLE": 31.2,
+          "FOLLOW_LEFT_WALL": 60.5,
+          "FOLLOW_RIGHT_WALL": 22.3
+        }
+      },
+      {
+        "situation": "goal left, wall on the left",
+        "state": "110111011101000",
+        "choice": 2,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 29.9,
+          "AVOID_OBSTACLE": 40.0,
+          "FOLLOW_LEFT_WALL": 61.8,
+          "FOLLOW_RIGHT_WALL": 24.1
+        }
+      },
+      {
+        "situation": "goal right, wall on the right",
+        "state": "111101110110000",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 26.4,
+          "AVOID_OBSTACLE": 35.4,
+          "FOLLOW_LEFT_WALL": 60.7,
+          "FOLLOW_RIGHT_WALL": 22.8
+        }
+      },
+      {
+        "situation": "following left wall, goal ahead and open",
+        "state": "111111011100010",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 32.5,
+          "AVOID_OBSTACLE": 40.7,
+          "FOLLOW_LEFT_WALL": 60.5,
+          "FOLLOW_RIGHT_WALL": 24.0
+        }
+      },
+      {
+        "situation": "following right wall, goal ahead and open",
+        "state": "111111110100011",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 28.5,
+          "AVOID_OBSTACLE": 38.4,
+          "FOLLOW_LEFT_WALL": 60.6,
+          "FOLLOW_RIGHT_WALL": 22.6
+        }
+      },
+      {
+        "situation": "stuck facing a wall, goal ahead",
+        "state": "010110101000100",
+        "choice": 2,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 28.3,
+          "AVOID_OBSTACLE": 30.9,
+          "FOLLOW_LEFT_WALL": 60.8,
+          "FOLLOW_RIGHT_WALL": 22.5
+        }
+      }
+    ]
+  },
+  {
+    "setting": "hold_2_small_rewards",
+    "variant": "unseeded",
+    "train_goal": 0.18,
+    "eval_goal": 0.2,
+    "eval_collision": 0.0,
+    "switches": 1.0,
+    "go_to_goal": 0.0,
+    "sensible": 3,
+    "distinct": 1,
+    "general": 0.0565,
+    "xcs": "hold=2,goal_reward=100,collision_reward=-50",
+    "probes": [
+      {
+        "situation": "open, goal ahead",
+        "state": "111111111100000",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 40.0,
+          "AVOID_OBSTACLE": 11.9,
+          "FOLLOW_LEFT_WALL": 71.6,
+          "FOLLOW_RIGHT_WALL": 21.0
+        }
+      },
+      {
+        "situation": "wall close ahead, goal ahead",
+        "state": "000101101000000",
+        "choice": 2,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 32.8,
+          "AVOID_OBSTACLE": 11.7,
+          "FOLLOW_LEFT_WALL": 66.4,
+          "FOLLOW_RIGHT_WALL": 11.7
+        }
+      },
+      {
+        "situation": "goal left, wall on the left",
+        "state": "110111011101000",
+        "choice": 2,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 37.7,
+          "AVOID_OBSTACLE": 14.0,
+          "FOLLOW_LEFT_WALL": 75.8,
+          "FOLLOW_RIGHT_WALL": 12.9
+        }
+      },
+      {
+        "situation": "goal right, wall on the right",
+        "state": "111101110110000",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 30.6,
+          "AVOID_OBSTACLE": 9.5,
+          "FOLLOW_LEFT_WALL": 54.6,
+          "FOLLOW_RIGHT_WALL": 10.4
+        }
+      },
+      {
+        "situation": "following left wall, goal ahead and open",
+        "state": "111111011100010",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 39.9,
+          "AVOID_OBSTACLE": 14.0,
+          "FOLLOW_LEFT_WALL": 81.0,
+          "FOLLOW_RIGHT_WALL": 11.4
+        }
+      },
+      {
+        "situation": "following right wall, goal ahead and open",
+        "state": "111111110100011",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 37.1,
+          "AVOID_OBSTACLE": 9.3,
+          "FOLLOW_LEFT_WALL": 71.6,
+          "FOLLOW_RIGHT_WALL": 16.9
+        }
+      },
+      {
+        "situation": "stuck facing a wall, goal ahead",
+        "state": "010110101000100",
+        "choice": 2,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 36.3,
+          "AVOID_OBSTACLE": 11.0,
+          "FOLLOW_LEFT_WALL": 65.1,
+          "FOLLOW_RIGHT_WALL": 13.3
+        }
+      }
+    ]
+  },
+  {
+    "setting": "hold_2_small_rewards",
+    "variant": "seeded",
+    "train_goal": 0.26,
+    "eval_goal": 0.2,
+    "eval_collision": 0.0,
+    "switches": 55.35,
+    "go_to_goal": 0.2803847958704833,
+    "sensible": 3,
+    "distinct": 1,
+    "general": 0.1395,
+    "xcs": "hold=2,goal_reward=100,collision_reward=-50",
+    "probes": [
+      {
+        "situation": "open, goal ahead",
+        "state": "111111111100000",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 11.7,
+          "AVOID_OBSTACLE": 7.2,
+          "FOLLOW_LEFT_WALL": 14.0,
+          "FOLLOW_RIGHT_WALL": 3.7
+        }
+      },
+      {
+        "situation": "wall close ahead, goal ahead",
+        "state": "000101101000000",
+        "choice": 2,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 7.3,
+          "AVOID_OBSTACLE": 7.6,
+          "FOLLOW_LEFT_WALL": 12.6,
+          "FOLLOW_RIGHT_WALL": 6.8
+        }
+      },
+      {
+        "situation": "goal left, wall on the left",
+        "state": "110111011101000",
+        "choice": 2,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 11.2,
+          "AVOID_OBSTACLE": 8.4,
+          "FOLLOW_LEFT_WALL": 13.0,
+          "FOLLOW_RIGHT_WALL": 1.3
+        }
+      },
+      {
+        "situation": "goal right, wall on the right",
+        "state": "111101110110000",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 12.3,
+          "AVOID_OBSTACLE": 7.8,
+          "FOLLOW_LEFT_WALL": 12.3,
+          "FOLLOW_RIGHT_WALL": 2.2
+        }
+      },
+      {
+        "situation": "following left wall, goal ahead and open",
+        "state": "111111011100010",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 12.0,
+          "AVOID_OBSTACLE": 10.5,
+          "FOLLOW_LEFT_WALL": 12.8,
+          "FOLLOW_RIGHT_WALL": 3.7
+        }
+      },
+      {
+        "situation": "following right wall, goal ahead and open",
+        "state": "111111110100011",
+        "choice": 2,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": 10.9,
+          "AVOID_OBSTACLE": 11.0,
+          "FOLLOW_LEFT_WALL": 13.1,
+          "FOLLOW_RIGHT_WALL": 3.6
+        }
+      },
+      {
+        "situation": "stuck facing a wall, goal ahead",
+        "state": "010110101000100",
+        "choice": 2,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": 9.0,
+          "AVOID_OBSTACLE": 9.7,
+          "FOLLOW_LEFT_WALL": 13.9,
+          "FOLLOW_RIGHT_WALL": 7.3
+        }
+      }
+    ]
+  },
+  {
+    "setting": "hold_2_small_rewards_specific",
+    "variant": "unseeded",
+    "train_goal": 0.1,
+    "eval_goal": 0.1,
+    "eval_collision": 0.0,
+    "switches": 51.0,
+    "go_to_goal": 0.22108145106091717,
+    "sensible": 1,
+    "distinct": 1,
+    "general": 0.0,
+    "xcs": "hold=2,goal_reward=100,collision_reward=-50,wildcard_probability=0.1,mutation_probability=0.01",
+    "probes": [
+      {
+        "situation": "open, goal ahead",
+        "state": "111111111100000",
+        "choice": null,
+        "sensible": false,
+        "predictions": {}
+      },
+      {
+        "situation": "wall close ahead, goal ahead",
+        "state": "000101101000000",
+        "choice": null,
+        "sensible": false,
+        "predictions": {}
+      },
+      {
+        "situation": "goal left, wall on the left",
+        "state": "110111011101000",
+        "choice": null,
+        "sensible": false,
+        "predictions": {}
+      },
+      {
+        "situation": "goal right, wall on the right",
+        "state": "111101110110000",
+        "choice": null,
+        "sensible": false,
+        "predictions": {}
+      },
+      {
+        "situation": "following left wall, goal ahead and open",
+        "state": "111111011100010",
+        "choice": null,
+        "sensible": false,
+        "predictions": {}
+      },
+      {
+        "situation": "following right wall, goal ahead and open",
+        "state": "111111110100011",
+        "choice": null,
+        "sensible": false,
+        "predictions": {}
+      },
+      {
+        "situation": "stuck facing a wall, goal ahead",
+        "state": "010110101000100",
+        "choice": 3,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": -28.1,
+          "FOLLOW_RIGHT_WALL": -0.8
+        }
+      }
+    ]
+  },
+  {
+    "setting": "hold_2_small_rewards_specific",
+    "variant": "seeded",
+    "train_goal": 0.14,
+    "eval_goal": 0.25,
+    "eval_collision": 0.0,
+    "switches": 48.15,
+    "go_to_goal": 0.6145857918338447,
+    "sensible": 4,
+    "distinct": 2,
+    "general": 0.0995,
+    "xcs": "hold=2,goal_reward=100,collision_reward=-50,wildcard_probability=0.1,mutation_probability=0.01",
+    "probes": [
+      {
+        "situation": "open, goal ahead",
+        "state": "111111111100000",
+        "choice": 3,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": -6.1,
+          "AVOID_OBSTACLE": -7.4,
+          "FOLLOW_LEFT_WALL": -12.8,
+          "FOLLOW_RIGHT_WALL": -1.9
+        }
+      },
+      {
+        "situation": "wall close ahead, goal ahead",
+        "state": "000101101000000",
+        "choice": 3,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": -6.3,
+          "AVOID_OBSTACLE": -6.8,
+          "FOLLOW_LEFT_WALL": -11.3,
+          "FOLLOW_RIGHT_WALL": -5.3
+        }
+      },
+      {
+        "situation": "goal left, wall on the left",
+        "state": "110111011101000",
+        "choice": 3,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": -5.0,
+          "AVOID_OBSTACLE": -8.0,
+          "FOLLOW_LEFT_WALL": -10.4,
+          "FOLLOW_RIGHT_WALL": -3.4
+        }
+      },
+      {
+        "situation": "goal right, wall on the right",
+        "state": "111101110110000",
+        "choice": 0,
+        "sensible": false,
+        "predictions": {
+          "GO_TO_GOAL": -6.1,
+          "AVOID_OBSTACLE": -6.6,
+          "FOLLOW_LEFT_WALL": -11.7,
+          "FOLLOW_RIGHT_WALL": -6.2
+        }
+      },
+      {
+        "situation": "following left wall, goal ahead and open",
+        "state": "111111011100010",
+        "choice": 0,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": -4.9,
+          "AVOID_OBSTACLE": -7.3,
+          "FOLLOW_LEFT_WALL": -12.2,
+          "FOLLOW_RIGHT_WALL": -9.4
+        }
+      },
+      {
+        "situation": "following right wall, goal ahead and open",
+        "state": "111111110100011",
+        "choice": 0,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": -4.7,
+          "AVOID_OBSTACLE": -7.3,
+          "FOLLOW_LEFT_WALL": -12.0,
+          "FOLLOW_RIGHT_WALL": -9.5
+        }
+      },
+      {
+        "situation": "stuck facing a wall, goal ahead",
+        "state": "010110101000100",
+        "choice": 3,
+        "sensible": true,
+        "predictions": {
+          "GO_TO_GOAL": -5.9,
+          "AVOID_OBSTACLE": -7.6,
+          "FOLLOW_LEFT_WALL": -11.1,
+          "FOLLOW_RIGHT_WALL": -4.5
+        }
+      }
+    ]
+  }
+]
