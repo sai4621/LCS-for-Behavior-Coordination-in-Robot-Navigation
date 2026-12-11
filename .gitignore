@@ -19,3 +19,6 @@ logs/
 
 # Webots output from batch runs (large)
 results/**/*.log
+
+# Demo recording runs
+videos/runs/

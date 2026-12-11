@@ -54,7 +54,7 @@ class TestArgs(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=True):
             self.assertEqual(parse_args([]), {"episodes": 0, "starts": "world", "seed": 0, "min_distance": 2.0,
                                               "timeout_factor": 2.0, "min_timeout": 30.0, "quit": False,
-                                              "blocks": "fixed"})
+                                              "blocks": "fixed", "skip": 0, "record": ""})
 
     def test_quit(self):
         with mock.patch.dict(os.environ, {"SUP_QUIT": "1"}, clear=True):
@@ -77,6 +77,14 @@ class TestArgs(unittest.TestCase):
                 parse_args(["starts=random", "blocks=shuffled"])
             with self.assertRaises(ValueError):
                 parse_args(["blocks=random"])
+
+    def test_skip(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(parse_args(["starts=random", "skip=89"])["skip"], 89)
+            with self.assertRaises(ValueError):
+                parse_args(["skip=3"])
+            with self.assertRaises(ValueError):
+                parse_args(["starts=random", "skip=-1"])
 
     def test_episodes(self):
         with mock.patch.dict(os.environ, {}, clear=True):

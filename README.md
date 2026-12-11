@@ -1,73 +1,74 @@
 # LCS for Behavior Coordination in Robot Navigation
 
-## Overview
-MSML642 Robot Learning group project.
+MSML642 group project: Aaryan Jadhav, Sai Malkireddy, Abhiram Metuku.
 
-This project investigates whether a Learning Classifier System (XCS) can improve robot navigation compared with a hand-written rule-based controller.
+A TurtleBot3 in Webots has four behaviors (go to goal, avoid obstacle, follow left wall, follow right wall). An XCS learning classifier system learns which one to run from a 15-bit sensed state, and is compared with a hand-written Bug2-style controller that uses exact sensor readings.
 
-## Research Question
-Can a learned rule set achieve higher goal-reaching success and fewer collisions than a hand-written rule-based navigation system in trained and unseen environments?
+## Demo
 
-## Simulation
-- Simulator: Webots
-- Robot: TurtleBot3 Burger
-- Sensor: LDS-01 LiDAR
-- Language: Python
+Trap arena (not seen in training), test episode 38, 2× speed. Left: hand-written baseline. Right: unseeded XCS after 600 training episodes.
 
-## Methodology
-1. Implement a hand-written navigation baseline.
-2. Implement an XCS-based navigation controller.
-3. Train in the designated training environment.
-4. Evaluate in both familiar and unseen environments.
-5. Compare success rates, collisions, and navigation efficiency.
+[![Baseline vs XCS](videos/side_by_side.gif)](videos/side_by_side.mp4)
 
-## Project Status
-- Phase 1: Webots simulation and initial controller setup
-- Phase 2: XCS implementation and evaluation in progress
+Videos: [side by side](videos/side_by_side.mp4) · [baseline](videos/baseline.mp4) · [XCS](videos/xcs_unseeded_600.mp4)
 
-## Running the Simulation
-1. Open `worlds/maze_01.wbt` (Maze A, training), `worlds/maze_02.wbt` (Maze B, unseen layout for evaluation) or `worlds/navigation_arena.wbt` in Webots R2025a.
-2. Select the TurtleBot3Burger and set its `controllerArgs`:
-   - `mode=baseline`: handwritten controller
-   - `mode=xcs_train` / `mode=xcs_eval`: XCS learning / evaluation (population in `models/`)
-   - `mode=force:0..3`: run a single behavior (for testing)
-   - `goal=x,y`, `timeout=120`, `supervisor=0|1`
-3. Run the simulation. Episode results are appended to `logs/episodes.csv`.
+## Results
 
-Details: [docs/navigation.md](docs/navigation.md).
+Goal % / collision %, pooled over 3 training runs.
 
-Supervisor setup: [docs/simulation.md](docs/simulation.md).
+| Controller | Maze A (trained) | Maze B (unseen) | Open arena (trained) | Trap arena (unseen) |
+|---|---|---|---|---|
+| Hand-written baseline | 46 / 0 | 48 / 0 | 84 / 0 | 82 / 0 |
+| Seeded XCS, 300 episodes | 14 / 0 | 11 / 0 | 69 / 0 | 69 / 0 |
+| Seeded XCS, 300 episodes + memory | | | 73 / <1 | 68 / 1 |
+| Unseeded XCS, 300 episodes | 9 / 0 | 10 / 0 | 69 / 8 | 72 / 5 |
+| Unseeded XCS, 300 episodes + memory | | | 71 / 5 | 76 / 5 |
+| **Unseeded XCS, 600 episodes** | | | **82 / 5** | **80 / 2** |
+| Unseeded XCS, 600 episodes + memory | | | 78 / 5 | 81 / 4 |
 
-## Batch Runs
-Train and evaluate headless (Webots R2025a must be installed):
+Graphs, episode logs and trained rule sets for each experiment are in `results/`:
+
+| Experiment | Folder |
+|---|---|
+| 1. Mazes, proposal settings | `results/final` |
+| 2. Arenas, held behaviors + smaller rewards + checkpoint selection | `results/arena_selected` |
+| 3. Experiment 2 + memory bit | `results/arena_memory` |
+| 4. 600 episodes, unseeded only | `results/long_nomemory`, `results/long_memory` |
+
+## Running it
+
+Needs Webots R2025a, Python 3 and matplotlib. Each command trains XCS on 3 seeds, evaluates it with the baseline on the same test episodes, and writes the graphs.
+
 ```
-python3 run_experiments.py xcs_train --episodes 300 --seed 0 --out results/train
-python3 run_experiments.py baseline xcs_eval --episodes 50 --out results/eval
-python3 run_experiments.py baseline xcs_eval --episodes 50 --world worlds/maze_02.wbt --out results/eval_maze_b
-python3 evaluate.py results/eval --train results/train/xcs_train.csv --out results/report
-```
-The whole experiment from the proposal (unseeded and seeded XCS on several training seeds, evaluated with the baseline on Maze A and Maze B) is one command. It skips runs that already finished, so it can be stopped and restarted:
-```
+# Experiment 1: Maze A (train) and Maze B (unseen)
 python3 run_protocol.py --repeats 3 --train-episodes 300 --eval-episodes 50 --out results/final
+
+# Experiment 2
+python3 run_protocol.py --repeats 3 --train-episodes 300 --eval-episodes 150 \
+    --train-world arena --eval-worlds arena traps --checkpoint 50 --condense 50 \
+    --xcs hold=2,goal_reward=100,collision_reward=-50 --out results/arena_selected
+
+# Experiment 3
+python3 run_protocol.py --repeats 3 --train-episodes 300 --eval-episodes 150 \
+    --train-world arena --eval-worlds arena traps --checkpoint 50 --condense 50 \
+    --xcs hold=2,goal_reward=100,collision_reward=-50,memory=1 --out results/arena_memory
+
+# Experiment 4 (drop memory=1 for results/long_nomemory)
+python3 run_protocol.py --repeats 3 --variants unseeded --train-episodes 600 --eval-episodes 150 \
+    --train-world arena --eval-worlds arena traps --checkpoint 50 --condense 50 \
+    --xcs hold=2,goal_reward=100,collision_reward=-50,memory=1 --out results/long_memory
 ```
-Details: [docs/simulation.md](docs/simulation.md#batch-runs).
 
-Short runs to compare XCS settings, and a look inside a trained population:
+Record a demo episode (trap-arena test episode 38):
+
 ```
-python3 run_tuning.py --out results/tuning
-python3 tools/inspect_population.py results/tuning/hold_2/models/seeded.json
+SUP_SKIP=37 SUP_RECORD=$PWD/videos/xcs.mp4 python3 run_experiments.py xcs_eval --episodes 1 --seed 1000 \
+    --world worlds/trap_arena.wbt --out videos/runs --name xcs \
+    --model results/long_nomemory/models/unseeded_r2_selected.json
 ```
 
-Report draft (simulation, reward, evaluation): [docs/report-simulation-evaluation.md](docs/report-simulation-evaluation.md).
+Tests (no Webots needed):
 
-## XCS check
-`tools/xcs_vs_pypi.py` checks our XCS against the PyPI `xcs` package on the 6- and 11-bit multiplexer (`pip install xcs`, then `python3 tools/xcs_vs_pypi.py`). Results are in `results/xcs_check/`.
-
-## Tests
 ```
 python3 -m unittest discover -s tests
-python3 -m unittest test_state_encoder
 ```
-
-## Team
-Add team members and contributions here.

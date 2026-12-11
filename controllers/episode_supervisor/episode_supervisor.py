@@ -4,7 +4,8 @@ Finds the robot and goal pad, sends the robot the maze layout for the reward,
 decides when an episode ends (goal, collision or timeout) from the robot's true
 pose, and resets the robot after each episode, either to its start pose or to a
 random reachable start/goal pair. With blocks=random the loose blocks also move
-to new spots before every episode.
+to new spots before every episode. With record=<path> it films the run from
+above, leaving a trail behind the robot, for presentation demos.
 """
 import math
 import random
@@ -23,14 +24,22 @@ from start_goal import Box, FreeSpace, StartGoalSampler, group_parts, place_shap
 
 
 RESET_GRACE = 0.1  # s after a reset before contacts count, so the old pose's contacts are ignored
+MOVIE_SIZE = 1080  # px, square to fit the arena
+TRAIL_SPACING = 0.08  # m between trail dots
+TRAIL_DOT = ("Pose {{ translation {x:.3f} {y:.3f} 0.003 children [ Shape {{ appearance PBRAppearance {{ "
+             "baseColor 0.1 0.45 0.9 roughness 1 metalness 0 }} geometry Cylinder {{ height 0.002 radius 0.025 }} }} ] }}")
+TOP_DOWN = [-0.5774, 0.5774, 0.5774, 2.0944]  # looking straight down, +x right and +y up on screen
 
 
 class EpisodeSupervisor:
 
     def __init__(self, supervisor, episodes=0, starts="world", seed=0, min_distance=2.0,
-                 timeout_factor=2.0, min_timeout=30.0, quit=False, blocks="fixed"):
+                 timeout_factor=2.0, min_timeout=30.0, quit=False, blocks="fixed", skip=0, record=""):
         self.supervisor = supervisor
         self.quit = quit
+        self.skip = skip
+        self.record = record
+        self.last_dot = None
         self.timeout_factor = timeout_factor
         self.min_timeout = min_timeout
         self.timestep = int(supervisor.getBasicTimeStep())
@@ -204,6 +213,41 @@ class EpisodeSupervisor:
                                          self.timeout_factor, self.min_timeout)
             self.reset_episode(config["start"], config["yaw"], config["goal"], timeout)
 
+    def skip_episodes(self):
+        """Draw the first `skip` episodes exactly as a full run would, without running them."""
+        for _ in range(self.skip):
+            if self.block_rng is not None:
+                self.move_blocks()
+            self.sampler.sample()
+
+    def start_movie(self):
+        size = self.arena_size or (8.0, 8.0)
+        for i in range(self.supervisor.getRoot().getField("children").getCount()):
+            node = self.supervisor.getRoot().getField("children").getMFNode(i)
+            if node.getTypeName() == "Viewpoint":
+                height = (max(size) / 2 + 0.2) / math.tan(node.getField("fieldOfView").getSFFloat() / 2)
+                node.getField("position").setSFVec3f([self.arena_center[0], self.arena_center[1], height])
+                node.getField("orientation").setSFRotation(TOP_DOWN)
+                node.getField("follow").setSFString("")
+        self.supervisor.movieStartRecording(str(self.record), MOVIE_SIZE, MOVIE_SIZE, 0, 100, 1, False)
+        print(f"[sup] recording to {self.record}", flush=True)
+
+    def drop_trail(self):
+        if not self.episode_running:
+            return
+        position, _ = self.robot_pose()
+        if self.last_dot is not None and math.dist(position, self.last_dot) < TRAIL_SPACING:
+            return
+        self.last_dot = position
+        self.supervisor.getRoot().getField("children").importMFNodeFromString(
+            -1, TRAIL_DOT.format(x=position[0], y=position[1]))
+
+    def stop_movie(self):
+        self.supervisor.movieStopRecording()
+        while not self.supervisor.movieIsReady() and self.supervisor.step(self.timestep) != -1:
+            pass
+        print(f"[sup] movie {'failed' if self.supervisor.movieFailed() else 'saved'}: {self.record}", flush=True)
+
     def in_grace(self):
         return not self.episode_running or self.supervisor.getTime() - self.reset_time < RESET_GRACE
 
@@ -247,6 +291,8 @@ class EpisodeSupervisor:
         self.finished = True
         counts = ", ".join(f"{count} {outcome}" for outcome, count in self.outcomes.items())
         print(f"[sup] done after {self.episodes_seen} episodes: {counts}", flush=True)
+        if self.record:
+            self.stop_movie()
         if self.quit:
             self.supervisor.simulationQuit(0)
         else:
@@ -258,16 +304,22 @@ class EpisodeSupervisor:
               f"goal pad {self.goal_position()}", flush=True)
         if self.space is not None:
             self.send({"type": "map", **self.space.to_message()})
+        if self.record:
+            self.start_movie()
         if self.sampler is not None:
+            self.skip_episodes()
             self.next_episode()
         while self.supervisor.step(self.timestep) != -1:
             for message in self.receive():
                 self.handle(message)
             self.check_collision() or self.check_goal() or self.check_timeout()
+            if self.record:
+                self.drop_trail()
 
 
 if __name__ == "__main__":
     cfg = su.parse_args(sys.argv[1:])
     EpisodeSupervisor(Supervisor(), episodes=cfg["episodes"], starts=cfg["starts"], seed=cfg["seed"],
                       min_distance=cfg["min_distance"], timeout_factor=cfg["timeout_factor"],
-                      min_timeout=cfg["min_timeout"], quit=cfg["quit"], blocks=cfg["blocks"]).run()
+                      min_timeout=cfg["min_timeout"], quit=cfg["quit"], blocks=cfg["blocks"], skip=cfg["skip"],
+                      record=cfg["record"]).run()

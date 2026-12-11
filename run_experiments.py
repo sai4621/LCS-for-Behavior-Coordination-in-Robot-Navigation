@@ -39,7 +39,12 @@ def find_webots():
 
 
 def webots_command(webots, world, gui=False):
-    view = ["--mode=realtime"] if gui else ["--mode=fast", "--no-rendering", "--minimize"]
+    if gui:
+        view = ["--mode=realtime"]
+    elif os.environ.get("SUP_RECORD"):
+        view = ["--mode=fast"]  # a movie needs rendering, and runs on simulated time anyway
+    else:
+        view = ["--mode=fast", "--no-rendering", "--minimize"]
     return [webots, "--batch", *view, "--stdout", "--stderr", str(world)]
 
 

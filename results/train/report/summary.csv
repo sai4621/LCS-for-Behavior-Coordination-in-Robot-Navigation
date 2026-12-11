@@ -1,2 +1,0 @@
-mode,episodes,goal_rate,goal_low,goal_high,collision_rate,collision_low,collision_high,timeout_rate,timeout_low,timeout_high,reward_mean,reward_std,goal_time_mean,goal_time_std,path_mean,switches_mean,share_GO_TO_GOAL,share_AVOID_OBSTACLE,share_FOLLOW_LEFT_WALL,share_FOLLOW_RIGHT_WALL
-xcs_train,300,0.1167,0.0851,0.1579,0.03,0.0159,0.056,0.8533,0.8088,0.8889,-118.86614333333334,124.49839116418744,42.81314285714286,22.934388612047268,6.135942857142857,158.69,0.2631,0.2388,0.2334,0.2648
