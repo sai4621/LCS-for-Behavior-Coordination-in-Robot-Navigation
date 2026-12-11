@@ -14,7 +14,7 @@ Videos: [side by side](videos/side_by_side.mp4) · [baseline](videos/baseline.mp
 
 ## Results
 
-Goal % / collision %, pooled over 3 training runs.
+Goal % / collision % in test episodes, pooled over 3 training runs.
 
 | Controller | Maze A (trained) | Maze B (unseen) | Open arena (trained) | Trap arena (unseen) |
 |---|---|---|---|---|
@@ -26,49 +26,131 @@ Goal % / collision %, pooled over 3 training runs.
 | **Unseeded XCS, 600 episodes** | | | **82 / 5** | **80 / 2** |
 | Unseeded XCS, 600 episodes + memory | | | 78 / 5 | 81 / 4 |
 
-Graphs, episode logs and trained rule sets for each experiment are in `results/`:
+![Test goal rates](results/figures/fig_progression.png)
 
-| Experiment | Folder |
+## Setup
+
+1. Install [Webots R2025a](https://github.com/cyberbotics/webots/releases/tag/R2025a). On macOS it is found at `/Applications/Webots.app`; elsewhere put `webots` on your `PATH` or set `WEBOTS=/path/to/webots`. The worlds load the TurtleBot3 and other models from the Webots R2025a GitHub release, so the first run needs internet.
+2. Install Python 3.13 and the dependencies:
+   ```
+   pip install -r requirements.txt
+   ```
+3. Check the install (no Webots needed):
+   ```
+   python3 -m unittest discover -s tests
+   ```
+
+All runs are headless. Add `--gui` to a `run_experiments.py` command to watch one.
+
+## Repository layout
+
+| Path | Contents |
 |---|---|
-| 1. Mazes, proposal settings | `results/final` |
-| 2. Arenas, held behaviors + smaller rewards + checkpoint selection | `results/arena_selected` |
-| 3. Experiment 2 + memory bit | `results/arena_memory` |
-| 4. 600 episodes, unseeded only | `results/long_nomemory`, `results/long_memory` |
+| `behaviors.py`, `sensors.py`, `baseline.py` | The four behaviors, LiDAR processing, the hand-written baseline |
+| `xcs.py`, `state_encoder.py`, `decisions.py`, `seed_rules.py` | XCS, the 15-bit state, held behaviors and the memory bit, the seeded starting rules |
+| `reward.py`, `start_goal.py`, `supervisor_utils.py`, `checkpoints.py` | Reward, random start/goal pairs, supervisor settings, checkpoint selection |
+| `controllers/` | Webots controllers: the robot (`navigation_controller`) and the episode supervisor |
+| `worlds/` | `maze_01.wbt` (Maze A), `maze_02.wbt` (Maze B), `open_arena.wbt`, `trap_arena.wbt` |
+| `run_experiments.py`, `run_protocol.py`, `run_tuning.py` | Run episodes, run a full experiment, run short tuning comparisons |
+| `evaluate.py`, `tools/` | Statistics and graphs, report figures, population inspection, the PyPI XCS check |
+| `results/` | Episode logs, trained models, graphs and summary tables for every result in the report |
+| `videos/` | Demo videos |
 
-## Running it
+## Reproducing the experiments
 
-Needs Webots R2025a, Python 3 and matplotlib. Each command trains XCS on 3 seeds, evaluates it with the baseline on the same test episodes, and writes the graphs.
+Each command trains seeded and unseeded XCS on 3 training seeds, evaluates every population and the baseline on the same test episodes, and writes `train/`, `models/`, `eval_<world>/` and `report_<world>/` (summary tables and graphs) into `--out`. Finished runs are skipped, so a command can be stopped and restarted.
 
 ```
-# Experiment 1: Maze A (train) and Maze B (unseen)
+# Experiment 1: mazes, proposal settings
 python3 run_protocol.py --repeats 3 --train-episodes 300 --eval-episodes 50 --out results/final
 
-# Experiment 2
+# Experiment 2: open arena, held behaviors, smaller rewards, checkpoint selection
 python3 run_protocol.py --repeats 3 --train-episodes 300 --eval-episodes 150 \
     --train-world arena --eval-worlds arena traps --checkpoint 50 --condense 50 \
     --xcs hold=2,goal_reward=100,collision_reward=-50 --out results/arena_selected
 
-# Experiment 3
+# Experiment 3: Experiment 2 + memory bit
 python3 run_protocol.py --repeats 3 --train-episodes 300 --eval-episodes 150 \
     --train-world arena --eval-worlds arena traps --checkpoint 50 --condense 50 \
     --xcs hold=2,goal_reward=100,collision_reward=-50,memory=1 --out results/arena_memory
 
-# Experiment 4 (drop memory=1 for results/long_nomemory)
+# Experiment 4: 600 training episodes, unseeded only, without and with the memory bit
+python3 run_protocol.py --repeats 3 --variants unseeded --train-episodes 600 --eval-episodes 150 \
+    --train-world arena --eval-worlds arena traps --checkpoint 50 --condense 50 \
+    --xcs hold=2,goal_reward=100,collision_reward=-50 --out results/long_nomemory
 python3 run_protocol.py --repeats 3 --variants unseeded --train-episodes 600 --eval-episodes 150 \
     --train-world arena --eval-worlds arena traps --checkpoint 50 --condense 50 \
     --xcs hold=2,goal_reward=100,collision_reward=-50,memory=1 --out results/long_memory
 ```
 
-Record a demo episode (trap-arena test episode 38):
+Supporting runs cited in the report:
+
+```
+# Tuning between Experiments 1 and 2 (100 training, 20 test episodes each)
+python3 run_tuning.py --out results/tuning --setting default "" \
+    --setting specific "wildcard_probability=0.1,mutation_probability=0.01" \
+    --setting gamma_0.8 "gamma=0.8" \
+    --setting specific_gamma_0.8 "wildcard_probability=0.1,mutation_probability=0.01,gamma=0.8"
+python3 run_tuning.py --out results/tuning_hold
+python3 run_tuning.py --memory --out results/tuning_memory
+python3 run_tuning.py --memory --world worlds/open_arena.wbt --out results/tuning_arena
+
+# First full open-arena and trap-arena runs, before checkpoint selection
+python3 run_protocol.py --repeats 3 --train-world arena --eval-worlds arena \
+    --xcs hold=2,goal_reward=100,collision_reward=-50 --out results/arena
+python3 run_protocol.py --repeats 3 --train-world traps --eval-worlds traps \
+    --xcs hold=2,goal_reward=100,collision_reward=-50 --out results/traps
+
+# Our XCS against the PyPI xcs package on the 6- and 11-bit multiplexer
+python3 tools/xcs_vs_pypi.py --out results/xcs_check
+```
+
+## Reproducing the tables and figures from the saved results
+
+No Webots or training needed; everything reads the episode logs in `results/`.
+
+```
+# Summary tables (summary.md, summary.csv) and graphs for one experiment and world
+python3 evaluate.py results/long_nomemory/eval_arena --train results/long_nomemory/train \
+    --out results/long_nomemory/report_arena
+
+# The report's training-curve and test-goal-rate figures
+python3 tools/report_figures.py --out results/figures
+
+# What a trained population learned
+python3 tools/inspect_population.py results/long_nomemory/models/unseeded_r2_selected.json
+```
+
+`evaluate.py` works the same way for every `results/<experiment>/eval_<world>` folder.
+
+## Trained models
+
+Every trained population is in `results/<experiment>/models/`. Experiment 1 evaluated `<variant>_r<seed>.json`; Experiments 2–4 evaluated the checkpoint picked on validation episodes, `<variant>_r<seed>_selected.json` (which one was picked is in `validate/selected.csv`). To evaluate a saved model without training:
+
+```
+python3 run_experiments.py baseline xcs_eval --episodes 150 --seed 1000 --world worlds/trap_arena.wbt \
+    --model results/long_nomemory/models/unseeded_r2_selected.json --out results/my_eval
+```
+
+## Seeds and parameters
+
+| | Value |
+|---|---|
+| Training seeds | 0, 1, 2 (run r uses start/goal seed r and XCS seed r) |
+| Test episodes | seed 1000: 50 per maze, 150 per arena, the same episodes for every controller |
+| Validation episodes | seed 2000, 20 per checkpoint, a checkpoint every 50 training episodes |
+| Condensation | last 50 training episodes (Experiments 2–4) |
+| Decision step | 0.5 s. From Experiment 2 on, XCS holds a behavior until the state changes and at least 2 s have passed |
+| Rewards | Goal +1000, collision −500, timeout 0, each step 100 × progress along the shortest path (m) − 1. From Experiment 2 on, training uses goal +100 and collision −50 |
+| Episode time limit | 2 × shortest-path length / cruise speed, at least 30 s |
+| XCS | N = 2000, β = 0.2, ε = 0.1 (training only), γ = 0.95, P# = 0.33, θGA = 25, χ = 0.8, μ = 0.04, ε0 = 10, α = 0.1, ν = 5, θdel = 20 |
+
+## Recording a demo video
+
+Plays one test episode and films it from above (trap-arena test episode 38, as in the videos above). Keep the Webots window uncovered while it records.
 
 ```
 SUP_SKIP=37 SUP_RECORD=$PWD/videos/xcs.mp4 python3 run_experiments.py xcs_eval --episodes 1 --seed 1000 \
     --world worlds/trap_arena.wbt --out videos/runs --name xcs \
     --model results/long_nomemory/models/unseeded_r2_selected.json
-```
-
-Tests (no Webots needed):
-
-```
-python3 -m unittest discover -s tests
 ```

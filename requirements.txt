@@ -1,0 +1,4 @@
+# Python 3.13 (tested with 3.13.1). Webots R2025a is installed separately (see README).
+matplotlib==3.10.7
+# Only for tools/xcs_vs_pypi.py, the check of our XCS against an independent implementation:
+xcs==1.0.0
