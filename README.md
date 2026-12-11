@@ -107,21 +107,47 @@ python3 tools/xcs_vs_pypi.py --out results/xcs_check
 
 ## Reproducing the tables and figures from the saved results
 
-No Webots or training needed; everything reads the episode logs in `results/`.
+All training and evaluation logs used in the report are in `results/`. These commands regenerate the evaluation tables, statistical comparisons and plots from the saved episode logs without retraining. Webots is not needed; matplotlib is. Output goes to `reproduced/`, so the original results are not overwritten.
+
+Maze experiments (Experiment 1):
 
 ```
-# Summary tables (summary.md, summary.csv) and graphs for one experiment and world
-python3 evaluate.py results/long_nomemory/eval_arena --train results/long_nomemory/train \
-    --out results/long_nomemory/report_arena
+python3 evaluate.py results/final/eval_maze_a --train results/final/train --out reproduced/maze_a
+python3 evaluate.py results/final/eval_maze_b --train results/final/train --out reproduced/maze_b
+```
 
-# The report's training-curve and test-goal-rate figures
-python3 tools/report_figures.py --out results/figures
+Arena experiments (Experiments 2-4):
 
-# What a trained population learned
+```
+for exp in arena_selected arena_memory long_nomemory long_memory
+do
+    for env in arena traps
+    do
+        python3 evaluate.py results/$exp/eval_$env --train results/$exp/train --out reproduced/$exp/$env
+    done
+done
+```
+
+Each output folder has:
+
+- `summary.csv`: numerical evaluation results
+- `summary.md`: results table with 95% Wilson intervals and paired McNemar tests
+- `outcomes.png`: goal, collision and timeout rates
+- `behaviors.png`: behavior usage
+- `goal_times.png`: time to reach the goal
+- `learning_curve_*.png`: training learning curves
+
+The report's two summary figures (training goal rate, and test goal rate of every variant):
+
+```
+python3 tools/report_figures.py --out reproduced/figures
+```
+
+What a trained population learned:
+
+```
 python3 tools/inspect_population.py results/long_nomemory/models/unseeded_r2_selected.json
 ```
-
-`evaluate.py` works the same way for every `results/<experiment>/eval_<world>` folder.
 
 ## Trained models
 

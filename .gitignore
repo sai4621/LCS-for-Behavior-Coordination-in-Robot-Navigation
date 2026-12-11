@@ -22,3 +22,6 @@ results/**/*.log
 
 # Demo recording runs
 videos/runs/
+
+# Regenerated tables and figures (README)
+reproduced/
